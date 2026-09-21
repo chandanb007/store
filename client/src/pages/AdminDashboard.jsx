@@ -28,14 +28,14 @@ const MONTHLY_REVENUE_CHART = [
 
 export const AdminDashboard = () => {
   const { products, orders, users } = useApp();
-
+  const orderList = orders?.orders ?? [];
   // 1. Calculate Summary Metrics
   const summaryMetrics = useMemo(() => {
-    const totalRev = orders
-      .filter((o) => o.status !== 'Cancelled')
+    
+    const totalRev = orderList?.filter((o) => o.status !== 'Cancelled')
       .reduce((sum, o) => sum + o.total, 0);
 
-    const totalOrders = orders.length;
+    const totalOrders = orderList?.length;
     const totalCustomers = 0;
     const totalProducts = products?.data?.length;
 
@@ -72,7 +72,7 @@ export const AdminDashboard = () => {
     }));
   }, [products]);
 
-  const recentOrders = orders.slice(0, 5);
+  const recentOrders = orderList?.slice(0, 5);
 
   return (
     <div className="space-y-8">
@@ -101,7 +101,7 @@ export const AdminDashboard = () => {
           <div className="space-y-1">
             <span className="text-[10px] text-stone-400 uppercase font-bold tracking-wider block">Total Turnover</span>
             <span className="text-2xl font-extrabold text-[#2D2926] dark:text-gold-200 block">
-              ₹{summaryMetrics.totalRev.toLocaleString('en-IN')}
+              ₹{summaryMetrics?.totalRev?.toLocaleString('en-IN')}
             </span>
             <span className="text-[9px] text-emerald-600 font-bold block">+18.4% YoY</span>
           </div>
@@ -264,7 +264,7 @@ export const AdminDashboard = () => {
           </Link>
         </div>
 
-        {recentOrders.length === 0 ? (
+        {recentOrders?.length === 0 ? (
           <p className="text-center py-10 text-stone-400 text-xs">No deliveries logged inside ledger books.</p>
         ) : (
           <div className="overflow-x-auto text-xs font-medium">
@@ -279,7 +279,7 @@ export const AdminDashboard = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-105 dark:divide-stone-850/40 text-stone-650 dark:text-stone-300">
-                {recentOrders.map((o) => (
+                {recentOrders?.map((o) => (
                   <tr key={o.id} className="hover:bg-stone-50/60 dark:hover:bg-stone-950/20 transition-colors">
                     <td className="py-3 px-1 font-mono font-bold text-gold-700 dark:text-gold-102">
                       {o.orderNumber}
@@ -291,7 +291,7 @@ export const AdminDashboard = () => {
                       {o.userName}
                     </td>
                     <td className="py-3 px-1 font-bold text-stone-900 dark:text-gold-200">
-                      ₹{o.total.toLocaleString('en-IN')}
+                      ₹{o?.total?.toLocaleString('en-IN')}
                     </td>
                     <td className="py-3 px-1">
                       <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${

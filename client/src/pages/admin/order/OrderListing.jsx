@@ -1,7 +1,6 @@
 
 import { useApp } from "../../../contexts/AppContext.jsx";
 import {
-    
     Tag,
     CircleDollarSign,
     ShoppingBasket,
@@ -14,10 +13,14 @@ import Pagination from "../../common/Pagination.jsx";
 import { useSearchParams } from "react-router-dom";
 import { useEffect,useState } from "react";
 import Filters from "../../common/Filters.jsx";
+import Update from "./update.jsx";
 export const OrderListing = () => {
-    const { orders,getOrders } = useApp();
+    const { orders,getOrders,getOrder,getProductByName} = useApp();
     const orderList = orders?.orders ?? [];
    const [pagination,setPagination] = useState([]);
+    const [orderId,setOrderId] = useState([]);
+    const [updateVisible,setUpdateVisible] = useState(false);
+    
     const filterConfig = [
         {
             name: "status",
@@ -39,7 +42,7 @@ export const OrderListing = () => {
             type: "select",
             options: [
                 { label: "COD",value: "COD" },
-                { label: "Other",value: "0" },
+                { label: "Other",value: "OTHER" },
             ],
             width: "sm",
         },
@@ -75,13 +78,13 @@ export const OrderListing = () => {
             width: "sm",
         },
         {
-            name: "minDate",
+            name: "from",
             label: "From date",
             type: "date",
             width: "sm",
         },
         {
-            name: "maxDate",
+            name: "to",
             label: "To date",
             type: "date",
             width: "sm",
@@ -96,7 +99,6 @@ export const OrderListing = () => {
         minDate: "",
         maxDate: "",
         page: pagination?.page,
-        pageSize : pagination?.limit
     });
     const formatDate = (date) => {
         if (!date) return "-";
@@ -114,7 +116,7 @@ export const OrderListing = () => {
     const formatCurrency = (amount) => {
         if (amount === null || amount === undefined) return "-";
 
-        return `₹${
+        return `${
             Number(amount).toLocaleString("en-IN",{
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
@@ -156,6 +158,10 @@ export const OrderListing = () => {
         })
         getOrders();
     }
+    const handleOrderUpdate = (id) => {
+        setOrderId(id);
+        setUpdateVisible(true)
+    }
     return (
         <>
             <Filters   
@@ -170,6 +176,7 @@ export const OrderListing = () => {
                 <table className="w-full text-left font-sans text-[#2D2926] dark:text-stone-100">
                     <thead>
                         <tr className="border-b border-stone-150 bg-[#FDFCF8] text-[9px] font-bold uppercase tracking-widest text-stone-400 dark:border-stone-850 dark:bg-stone-950/20">
+                            <th className="px-4 py-3">#</th>
                             <th className="px-4 py-3">Order Number</th>
                             <th className="px-4 py-3">Customer Name</th>
                             <th className="px-4 py-3">Order Date</th>
@@ -192,12 +199,15 @@ export const OrderListing = () => {
                                 </td>
                             </tr>
                         ) : (
-                            orderList.map((order) => (
+                            orderList.map((order,index) => (
                                 <tr
                                     key={order.id}
                                     className={`hover:bg-[#FDFCF8] dark:hover:bg-stone-950/10 transition-colors`}
                                 >
-                                    {/* Category */}
+                                    <td className="py-3 px-4">
+                                        <span className="px-2 py-0.5 ">
+                                         </span>
+                                    </td>
                                     <td className="py-3 px-4">
                                         <span className="px-2 py-0.5 rounded-full bg-gold-100 dark:bg-gold-955/20 text-[10px] font-bold uppercase tracking-wider text-gold-700 dark:text-gold-200 flex items-center gap-1 w-fit border border-[#D4AF37]/20">
                                             <ShoppingCart className="w-3 h-3 text-gold-600" />
@@ -224,13 +234,14 @@ export const OrderListing = () => {
                                     </td>
                                     <td className="py-3 px-4">
                                         <span className="font-bold font-mono text-xs flex items-center gap-1.5">
-                                            {formatCurrency(order.grandTotal)}
+                                           ₹{formatCurrency(order.grandTotal)}
                                         </span>
                                     </td>
                                     {/* edit or delete click actions */}
                                     <td className="py-3 px-4 text-center">
                                         <div className="flex gap-2 justify-center">
                                             <button
+                                                onClick={() => handleOrderUpdate(order.id)}
                                                className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-800 text-stone-400 hover:text-gold-500 hover:border-gold-300 dark:hover:border-gold-700 hover:scale-105 transition-all cursor-pointer"
                                                 title="Edit Entry"
                                             >
@@ -250,9 +261,13 @@ export const OrderListing = () => {
                 currentPage={orders?.pagination?.page}
                 totalPages={orders?.pagination?.totalPages}
                 onPageChange={handlePageChange}
-                totalItems={orders?.pagination?.total}
+                totalItems={orders?.pagination?.totalRecords}
                 pageSize={orders?.pagination?.pageSize}
             />
+            {updateVisible ?
+                <Update getProductByName={getProductByName} orderId={orderId} fetchOrder={getOrder}  onClose={() => setUpdateVisible(false)}/>
+            : ""}
+           
         </>
     );
 };

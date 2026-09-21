@@ -725,7 +725,35 @@ export const AppProvider = ({ children }) => {
         return false;
       }
     } catch (error) {
-      addNotification("info","Coupon is invalid or not found, try again with other code");
+      addNotification("info","");
+      return false;
+    }
+  }
+  const getProductByName = async (searchString) => {
+    try {
+      const response = await productService.getProducts({search: searchString});
+      if (response.status == 200) {
+        return response.data.data;
+      } else {
+        addNotification("info",response.data?.message);
+        return false;
+      }
+    } catch (error) {
+      addNotification("info","");
+      return false;
+    }
+  }
+  const getOrder = async (orderId) => {
+    try {
+      const response = await orderService.getOrder(orderId);
+      if (response.status == 200) {
+        return response.data.data;
+      } else {
+        addNotification("info",response.data?.message);
+        return false;
+      }
+    } catch (error) {
+      addNotification("info","");
       return false;
     }
   }
@@ -1053,6 +1081,8 @@ export const AppProvider = ({ children }) => {
         orderNumber,
         getOrderData,
         orderData,
+        getProductByName,
+        getOrder,
       }}
     >
       {children}

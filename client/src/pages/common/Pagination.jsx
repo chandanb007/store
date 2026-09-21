@@ -3,7 +3,7 @@ const Pagination = ({
     totalPages = 1,
     onPageChange,
     totalItems = 0,
-    pageSize = 20,
+    pageSize = 10,
 }) => {
 
     const startItem =

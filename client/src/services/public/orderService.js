@@ -7,3 +7,6 @@ export const getOrderData = (orderNumber) => {
 export const getOrders = () => {
   return api.get(`/${resourceBaseUrl}`);
 };
+export const getOrder = (orderId) => {
+  return api.get(`/${resourceBaseUrl}/${orderId}`);
+};

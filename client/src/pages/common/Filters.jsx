@@ -1,4 +1,6 @@
+
 import { useState } from "react";
+import { SlidersHorizontal, ChevronDown, RotateCcw } from "lucide-react";
 
 const Filters = ({
     filters = [],
@@ -7,20 +9,24 @@ const Filters = ({
     onApply,
     onClear,
 }) => {
-    const [isOpen, setIsOpen] = useState(false);
+    // Open by default
+    const [isOpen, setIsOpen] = useState(true);
 
     const handleChange = (name, value) => {
-        if (onChange) {
-            onChange(name, value);
-        }
+        onChange?.(name, value);
     };
 
     const renderFilter = (filter) => {
         const commonClasses =
-            "w-full h-9 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 placeholder:text-stone-400 outline-none focus:ring-2 focus:ring-gold-500/30 focus:border-gold-500 transition";
+            "w-full h-8 px-2.5 rounded-md border border-stone-200 " +
+            "dark:border-stone-700 bg-white dark:bg-stone-950 " +
+            "text-stone-700 dark:text-stone-200 text-xs " +
+            "placeholder:text-stone-400 outline-none " +
+            "focus:ring-2 focus:ring-gold-500/20 " +
+            "focus:border-gold-500 transition";
 
         const value = values[filter.name] ?? "";
-        console.log(filter)   
+
         switch (filter.type) {
             case "select":
                 return (
@@ -34,17 +40,25 @@ const Filters = ({
                         className={commonClasses}
                     >
                         <option value="">
-                            {filter.allLabel || `All ${filter.label}`}
+                            {filter.allLabel || `All ${ filter.label } `}
                         </option>
 
-                        {filter.options?.map((option) => (
-                            <option
-                                key={option?.value ? option.value : option``.id}
-                                value={option?.value ? option.value : option.id}
-                            >
-                                {option?.label ? option.label : option.name}
-                            </option>
-                        ))}
+                        {filter.options?.map((option) => {
+                            const optionValue =
+                                option?.value ?? option?.id;
+
+                            const optionLabel =
+                                option?.label ?? option?.name;
+
+                            return (
+                                <option
+                                    key={optionValue}
+                                    value={optionValue}
+                                >
+                                    {optionLabel}
+                                </option>
+                            );
+                        })}
                     </select>
                 );
 
@@ -57,7 +71,7 @@ const Filters = ({
                         value={value}
                         placeholder={
                             filter.placeholder ||
-                            `Search by ${filter.label}...`
+                            `Search ${ filter.label.toLowerCase() }...`
                         }
                         onChange={(e) =>
                             handleChange(filter.name, e.target.value)
@@ -77,7 +91,7 @@ const Filters = ({
                         max={filter.max}
                         placeholder={
                             filter.placeholder ||
-                            `Enter ${filter.label}...`
+                            `${ filter.label }...`
                         }
                         onChange={(e) =>
                             handleChange(filter.name, e.target.value)
@@ -106,34 +120,89 @@ const Filters = ({
     };
 
     return (
-        <div className="w-full bg-white dark:bg-stone-900/60 backdrop-blur-md border border-stone-200/40 dark:border-stone-800/30 p-4 rounded-2xl shadow-xs hover:shadow-md transition-all duration-300 space-y-1 text-xs">
-            {/* Filter Header */}
-            <div className="flex items-center justify-between px-4 py-3">
+        <div
+            className="
+                w-full
+                bg-white dark:bg-stone-900
+                border border-stone-200/70 dark:border-stone-800
+                rounded-xl
+                shadow-sm
+                overflow-hidden
+            "
+        >
+            {/* =====================================================
+                HEADER
+            ====================================================== */}
+            <div
+                className="
+                    flex items-center justify-between
+                    px-4 py-3
+                    border-b border-stone-100 dark:border-stone-800
+                "
+            >
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                        className="
+                            w-7 h-7
+                            rounded-md
+                            bg-gold-50 dark:bg-gold-950/30
+                            flex items-center justify-center
+                            flex-shrink-0
+                        "
+                    >
+                        <SlidersHorizontal
+                            className="w-3.5 h-3.5 text-gold-600"
+                        />
+                    </div>
 
-                <div>
-                    <h3 className="font-semibold text-stone-800 dark:text-stone-100">
-                        Filters
-                    </h3>
+                    <div className="min-w-0">
+                        <h3
+                            className="
+                                text-sm font-semibold
+                                text-stone-800 dark:text-stone-100
+                            "
+                        >
+                            Filters
+                        </h3>
 
-                    <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                        Filter results based on your requirements
-                    </p>
+                        <p
+                            className="
+                                hidden sm:block
+                                text-[10px]
+                                text-stone-400 dark:text-stone-500
+                                truncate
+                            "
+                        >
+                            Refine your results
+                        </p>
+                    </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-
-                    {/* Clear Button */}
+                <div className="flex items-center gap-1.5">
+                    {/* Clear */}
                     {isOpen && (
                         <button
                             type="button"
                             onClick={onClear}
-                            className="px-2.5 py-1.5 text-xs text-stone-500 hover:text-gold-600 dark:text-stone-400 dark:hover:text-gold-400 transition-colors"
+                            className="
+                                inline-flex items-center gap-1
+                                px-2 py-1.5
+                                rounded-md
+                                text-[10px] font-medium
+                                text-stone-500
+                                dark:text-stone-400
+                                hover:text-red-500
+                                hover:bg-red-50
+                                dark:hover:bg-red-950/20
+                                transition
+                            "
                         >
-                            Clear All
+                            <RotateCcw className="w-3 h-3" />
+                            Clear
                         </button>
                     )}
 
-                    {/* Collapse / Expand */}
+                    {/* Toggle */}
                     <button
                         type="button"
                         onClick={() => setIsOpen((prev) => !prev)}
@@ -143,72 +212,129 @@ const Filters = ({
                                 ? "Collapse filters"
                                 : "Expand filters"
                         }
-                        className="flex items-center justify-center w-8 h-8 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 dark:text-stone-400 transition-all"
+                        className="
+                            w-7 h-7
+                            flex items-center justify-center
+                            rounded-md
+                            text-stone-500 dark:text-stone-400
+                            hover:bg-stone-100
+                            dark:hover:bg-stone-800
+                            transition
+                        "
                     >
-                        <svg
-                            className={`w-4 h-4 transition-transform duration-300 ${
-                                isOpen ? "rotate-180" : ""
-                            }`}
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M19 9l-7 7-7-7"
-                            />
-                        </svg>
+                        <ChevronDown
+                            className={`
+w - 4 h - 4
+transition - transform duration - 200
+                                ${ isOpen ? "rotate-180" : "" }
+`}
+                        />
                     </button>
                 </div>
             </div>
 
-            {/* Filters Content */}
-            <div
-                className={`grid transition-all duration-300 ease-in-out ${
-                    isOpen
-                        ? "grid-rows-[1fr] opacity-100"
-                        : "grid-rows-[0fr] opacity-0"
-                }`}
-            >
-                <div className="overflow-hidden">
+            {/* =====================================================
+                FILTER CONTENT
+            ====================================================== */}
+            {isOpen && (
+                <div className="p-4">
 
-                    <div className="px-4 pb-4 pt-1 border-t border-stone-200/40 dark:border-stone-800/30">
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-
-                            {filters.map((filter) => (
-                                <div
-                                    key={filter.name}
-                                    className={filter.width || ""}
+                    <div
+                        className="
+                            grid
+                            grid-cols-1
+                            sm:grid-cols-2
+                            lg:grid-cols-3
+                            xl:grid-cols-4
+                            2xl:grid-cols-5
+                            gap-x-3
+                            gap-y-3
+                        "
+                    >
+                        {filters.map((filter) => (
+                            <div
+                                key={filter.name}
+                                className={filter.width || "min-w-0"}
+                            >
+                                <label
+                                    htmlFor={filter.name}
+                                    className="
+                                        block
+                                        mb-1
+                                        text-[10px]
+                                        font-semibold
+                                        uppercase
+                                        tracking-wide
+                                        text-stone-500
+                                        dark:text-stone-400
+                                    "
                                 >
-                                    <label
-                                        htmlFor={filter.name}
-                                        className="block mb-1.5 font-medium text-stone-700 dark:text-stone-300"
-                                    >
-                                        {filter.label}
-                                    </label>
+                                    {filter.label}
+                                </label>
 
-                                    {renderFilter(filter)}
-                                </div>
-                            ))}
+                                {renderFilter(filter)}
+                            </div>
+                        ))}
+                    </div>
 
-                            {/* Apply Button */}
-                           <div className="flex items-end">
-                            <button
+                    {/* =================================================
+                        ACTION BAR
+                    ================================================== */}
+                    <div
+                        className="
+                            flex flex-col sm:flex-row
+                            items-stretch sm:items-center
+                            justify-end
+                            gap-2
+                            mt-4 pt-3
+                            border-t
+                            border-stone-100
+                            dark:border-stone-800
+                        "
+                    >
+                        <button
+                            type="button"
+                            onClick={onClear}
+                            className="
+                                h-8
+                                px-3
+                                rounded-md
+                                border border-stone-200
+                                dark:border-stone-700
+                                text-[11px]
+                                font-medium
+                                text-stone-600
+                                dark:text-stone-300
+                                hover:bg-stone-50
+                                dark:hover:bg-stone-800
+                                transition
+                            "
+                        >
+                            Clear All
+                        </button>
+
+                        <button
                             type="button"
                             onClick={onApply}
-                            className="w-full h-9 px-4 rounded-lg bg-gold-600 hover:bg-gold-700 text-white font-medium transition-all duration-200 shadow-sm hover:shadow-md"
-                            >
+                            className="
+                                h-8
+                                px-4
+                                rounded-md
+                                bg-gold-600
+                                hover:bg-gold-700
+                                text-white
+                                text-[11px]
+                                font-semibold
+                                transition
+                                shadow-sm
+                                hover:shadow
+                            "
+                        >
                             Apply Filters
-                            </button>
-                            </div>
-
-                        </div>
+                        </button>
                     </div>
                 </div>
-            </div>
+            )}
         </div>
     );
 };

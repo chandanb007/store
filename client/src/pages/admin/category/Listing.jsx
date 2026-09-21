@@ -177,8 +177,7 @@ const Listing = ({categories,handleSaveRename,updatedCatName,setUpdatedCatName,u
                 
               );
             })}
-            {categories?.categories?.length === 0 ?  <label className="py-3 px-4 flex items-center gap-3 text-xs">No product found!!</label> : ""}
-            {categories?.categories && categories?.categories?.length > 0 ?
+           {categories?.categories && categories?.categories?.length > 0 ?
               <Pagination
                 currentPage={categories?.pagination?.page}
                 totalPages={categories?.pagination?.totalPages}
@@ -188,7 +187,7 @@ const Listing = ({categories,handleSaveRename,updatedCatName,setUpdatedCatName,u
               : ""}
             {categories?.categories?.length === 0 && (
               <div className="py-8 text-center text-xs text-stone-400">
-                No active categories in state. Click 'Create Category' to begin
+                No categories found. Click 'Create Category' to begin
                 structuring listings.
               </div>
             )}

@@ -15,11 +15,11 @@ export const ShopLayout = () => {
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      navigate(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
+      navigate(`  ?search=${encodeURIComponent(searchQuery.trim())}`);
     }
   };
   const cartCount = currentUser ? cart[0]?.items.reduce((sum, item) => sum + item.qty, 0): gustCart.reduce((sum, item) => sum + item.quantity, 0);
-  const wishlistCount = wishlist.length;
+  const wishlistCount = wishlist?.length ?? 0;
   console.log(cartCount)
   return (
     <div className="min-h-screen flex flex-col bg-stone-50/65 dark:bg-stone-950/60">

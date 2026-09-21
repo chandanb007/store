@@ -128,12 +128,48 @@ const getUserOrders = async (userId) => {
   });
 };
 const getOrderById = async (orderId) => {
-  return prisma.order.findUnique({
+  const order = await prisma.order.findUnique({
     where: {
       id: Number(orderId),
     },
     include: {
-      items: true,
+      items: {
+       include: {
+          variant: {
+           include: {
+              variantValues: {
+               include: {
+                 variant: true,
+                  value: {
+                    include: {
+                     variantType : true,
+                   }
+                 },
+               }
+              },
+              productMedia: {
+                include: {
+                  media: {
+                    select: {
+                      id: true,
+                      storageKey: true,
+                      url: true,
+                    },
+                  },
+                },
+              },
+              product: {
+                select: {
+                  id: true,
+                  title: true,
+                  slug: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      user : true,
       payment: {
         select: {
           paymentMethod: true,
@@ -142,6 +178,34 @@ const getOrderById = async (orderId) => {
       },
     },
   });
+  console.log(order);
+    return {
+    ...order,
+
+    items: order.items.map((item) => ({
+      ...item,
+
+      variant: item.variant
+        ? {
+            ...item.variant,
+
+            productMedia: item.variant.productMedia.map((productMedia) => ({
+              ...productMedia,
+
+              media: productMedia.media
+                ? {
+                    ...productMedia.media,
+
+                    url: buildMediaUrl(
+                      productMedia.media.storageKey
+                    ),
+                  }
+                : null,
+            })),
+          }
+        : null,
+    })),
+  };
 };
 const getOrderByOrderNumber = async (orderNumber,user) => {
   const where = {
@@ -226,102 +290,138 @@ const getOrderByOrderNumber = async (orderNumber,user) => {
 };
 
 const getAllOrders = async (query) => {
-  const page = Number(query.page || 1);
-  const limit = Number(query.limit || 10);
-  const where = {};
+    const page = Math.max(Number(query.page) || 1, 1);
+    const limit = Math.min(
+        Math.max(Number(query.limit) || 10, 1),
+        100
+    );
 
-  // Order Status
-  if (query.status) {
-    where.status = query.status;
-  }
+    const skip = (page - 1) * limit;
 
-  // Order Number
-  if (query.orderNumber) {
-    where.orderNumber = {
-      contains: query.orderNumber,
-      //mode: "insensitive",
-    };
-  }
+    const where = {};
 
-  // Customer Name / Email
-  if (query.customer) {
-    where.fullName = {
-      contains: query.customer,
-      //mode: "insensitive",
-    };
-  }
+    // ---------------------------------------------------------
+    // Order Status
+    // ---------------------------------------------------------
+    if (query.status) {
+        where.status = query.status;
+    }
 
-  // Payment Filters
+    // ---------------------------------------------------------
+    // Order Number
+    // ---------------------------------------------------------
+    if (query.orderNumber?.trim()) {
+        where.orderNumber = {
+            contains: query.orderNumber.trim(),
+        };
+    }
+
+    // ---------------------------------------------------------
+    // Customer Name
+    // ---------------------------------------------------------
+    if (query.customer?.trim()) {
+        where.fullName = {
+            contains: query.customer.trim(),
+        };
+    }
+
+    // ---------------------------------------------------------
+    // Payment Filters
+    // ---------------------------------------------------------
   if (query.paymentStatus || query.paymentMethod) {
-    where.payment = {};
+      where.payment = {};
 
-    if (query.paymentStatus) {
-      where.payment.paymentStatus = query.paymentStatus;
-    }
+      if (query.paymentStatus) {
+          where.payment.paymentStatus = query.paymentStatus;
+      }
 
-    if (query.paymentMethod) {
-      where.payment.paymentMethod = query.paymentMethod;
-    }
+      if (query.paymentMethod) {
+          if (query.paymentMethod === "COD") {
+              where.payment.paymentMethod = "COD";
+          } else if (query.paymentMethod === "OTHER") {
+              where.payment.paymentMethod = {
+                  not: "COD",
+              };
+          }
+      }
   }
 
-  // Date Filters
-  if (query.date) {
-    const start = new Date(query.date);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    // ---------------------------------------------------------
+    // Date Filters
+    // ---------------------------------------------------------
+    if (query.date) {
+        const start = new Date(query.date);
 
-    where.createdAt = {
-      gte: start,
-      lt: end,
-    };
-  } else if (query.from || query.to) {
-    where.createdAt = {};
+        if (!Number.isNaN(start.getTime())) {
+            const end = new Date(start);
+            end.setDate(end.getDate() + 1);
 
-    if (query.from) {
-      where.createdAt.gte = new Date(query.from);
+            where.createdAt = {
+                gte: start,
+                lt: end,
+            };
+        }
+    } else if (query.from || query.to) {
+        where.createdAt = {};
+
+        if (query.from) {
+            const from = new Date(query.from);
+
+            if (!Number.isNaN(from.getTime())) {
+                where.createdAt.gte = from;
+            }
+        }
+
+        if (query.to) {
+            const to = new Date(query.to);
+
+            if (!Number.isNaN(to.getTime())) {
+                to.setDate(to.getDate() + 1);
+
+                where.createdAt.lt = to;
+            }
+        }
+
+        // Remove empty createdAt object
+        if (Object.keys(where.createdAt).length === 0) {
+            delete where.createdAt;
+        }
     }
+    // ---------------------------------------------------------
+    // Query
+    // ---------------------------------------------------------
+    const [totalRecords, orders] = await prisma.$transaction([
+        prisma.order.count({
+            where,
+        }),
+        prisma.order.findMany({
+            where,
+            skip,
+            take: limit,
+            include: {
+                items: true,
+                payment: {
+                    select: {
+                        paymentMethod: true,
+                        paymentStatus: true,
+                    },
+                },
+            },
+            orderBy: {
+                createdAt: "desc",
+            },
+        }),
+    ]);
 
-    if (query.to) {
-      const to = new Date(query.to);
-      to.setDate(to.getDate() + 1);
-      where.createdAt.lte = new Date(to);
-    }
-  }
-  console.log(where);
-  const [totalRecords, orders] = await prisma.$transaction([
-    prisma.order.count({
-      where,
-      skip: (page - 1) * limit,
-    }),
-
-    prisma.order.findMany({
-      where,
-      skip: (page - 1) * limit,
-      take: limit,
-      include: {
-        items: true,
-        payment: {
-          select: {
-            paymentMethod: true,
-            paymentStatus: true,
-          },
+    return {
+        orders,
+        pagination: {
+            page,
+            limit,
+            totalRecords,
+            totalPages: Math.ceil(totalRecords / limit),
         },
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-    }),
-  ]);
-
-  return {
-    orders,
-    pagination: {
-      page,
-      limit,
-      totalRecords,
-      totalPages: Math.ceil(totalRecords / limit),
-    },
-  };
+    };
 };
 
 const updateStatus = async (orderId, status) => {
