@@ -1,5 +1,4 @@
 const formatVariantAttributes = (variantValues) => {
-    console.log(variantValues);
   return variantValues
     .map(
       (variant) => `${variant.value.variantType.name}: ${variant.value.value}`,
@@ -18,6 +17,7 @@ const productStockSummary = async (prisma, productId) => {
   }
   return await prisma.productVariant.groupBy({
     by: ["productId"],
+    where: { deletedAt: null }, // deleted variants have no sellable stock
     _sum: {
       qty: true,
     },
@@ -40,6 +40,7 @@ const productPriceSummary = async (prisma, productId) => {
   }
   return await prisma.productVariant.groupBy({
     by: ["productId"],
+    where: { deletedAt: null },
     _min: {
       price: true,
       discountedPrice: true,

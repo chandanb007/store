@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { photo } from "../utils/photo.js";
 import { useApp } from '../contexts/AppContext.jsx';
 import {
   Heart,
@@ -11,6 +12,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Stars } from './Stars.jsx';
 import { motion, AnimatePresence } from 'motion/react';
 
 export const ProductCard = ({ product }) => {
@@ -64,7 +66,11 @@ const validateQty = (e) => {
 
   const hasVariants = variants.length > 0;
 
-  const isWishlisted = wishlist.includes(product.id);
+  const isWishlisted = wishlist.some((item) => item.productId === product.id);
+  // In the quick view the heart is about the option being looked at.
+  const isOptionWishlisted = selectedVariant
+    ? wishlist.some((item) => item.variantId === selectedVariant.id)
+    : isWishlisted;
 
   /*
    * =========================================================
@@ -175,29 +181,20 @@ const validateQty = (e) => {
   /*
    * =========================================================
    * PRODUCT PRICE
+   * What the shopper pays: from the options on sale, after discounts.
    * =========================================================
    */
 
   const minPrice = Number(
-    product?.minPrice ??
-      (variants.length
-        ? Math.min(
-            ...variants.map((variant) =>
-              getVariantPrice(variant)
-            )
-          )
-        : product?.price || 0)
+    variants.length
+      ? Math.min(...variants.map(getVariantPrice))
+      : product?.minPrice ?? product?.price ?? 0
   );
 
   const maxPrice = Number(
-    product?.maxPrice ??
-      (variants.length
-        ? Math.max(
-            ...variants.map((variant) =>
-              getVariantPrice(variant)
-            )
-          )
-        : product?.price || 0)
+    variants.length
+      ? Math.max(...variants.map(getVariantPrice))
+      : product?.maxPrice ?? product?.price ?? 0
   );
 
   /*
@@ -223,14 +220,16 @@ const validateQty = (e) => {
     : Number(product?.discountedPrice || 0) <
       Number(product?.price || 0);
 
-  const discountPercentage =
-    hasDiscount && minOriginalPrice > 0
-      ? Math.round(
-          ((minOriginalPrice - minPrice) /
-            minOriginalPrice) *
-            100
-        )
-      : 0;
+  // The biggest discount on any option, matching the product page.
+  const discountPercentage = Math.max(
+    0,
+    ...variants
+      .filter((variant) => Number(variant.price) > 0)
+      .map((variant) => Math.round((1 - getVariantPrice(variant) / Number(variant.price)) * 100))
+  );
+
+  // Only counts options on sale.
+  const totalStock = variants.reduce((sum, variant) => sum + Math.max(0, Number(variant.qty) || 0), 0);
 
   /*
    * =========================================================
@@ -653,7 +652,7 @@ const validateQty = (e) => {
         selectedVariant.qty || 0
       )
     : Number(
-        product?.totalStock || 0
+        totalStock || 0
       );
 
   const currentHasDiscount =
@@ -701,7 +700,7 @@ const validateQty = (e) => {
             event.preventDefault();
             event.stopPropagation();
 
-            toggleWishlist(product.id);
+            toggleWishlist(product);
           }}
           className="
             absolute top-3.5 right-3.5 z-30
@@ -718,7 +717,8 @@ const validateQty = (e) => {
             transition-all duration-200
             cursor-pointer
           "
-          aria-label="Add to wishlist"
+          aria-label={isWishlisted ? "Remove from wishlist" : "Save to wishlist"}
+          aria-pressed={isWishlisted}
         >
           <Heart
             className={`
@@ -805,7 +805,7 @@ const validateQty = (e) => {
         ==================================================== */}
 
         <Link
-          to={`/product/${product.slug}`}
+          to={`/product/${encodeURIComponent(product.slug)}`}
           className="
             block relative
             h-[255px]
@@ -818,7 +818,7 @@ const validateQty = (e) => {
             <AnimatePresence mode="wait">
               <motion.img
                 key={cardImages[cardSlide]}
-                src={cardImages[cardSlide]}
+                src={photo(cardImages[cardSlide], 800)}
                 alt={
                   product?.title ||
                   'Product'
@@ -1085,7 +1085,7 @@ const validateQty = (e) => {
           </span>
 
           <Link
-            to={`/product/${product.slug}`}
+            to={`/product/${encodeURIComponent(product.slug)}`}
             className="
               font-serif
               text-[17px]
@@ -1102,45 +1102,14 @@ const validateQty = (e) => {
             {product?.title}
           </Link>
 
-          {/* Rating */}
+          {/* Rating, once someone has reviewed it */}
 
-          <div className="flex items-center gap-1 mb-2.5">
-            <div className="flex">
-              {Array.from({
-                length: 5,
-              }).map((_, index) => (
-                <Star
-                  key={index}
-                  className={`
-                    w-3 h-3
-                    ${
-                      index <
-                      Math.floor(
-                        Number(
-                          product?.rating || 0
-                        )
-                      )
-                        ? 'fill-amber-400 text-amber-400'
-                        : 'text-stone-300 dark:text-stone-700'
-                    }
-                  `}
-                />
-              ))}
+          {product?.reviewCount > 0 && (
+            <div className="flex items-center gap-1.5 mb-2.5 text-xs text-stone-600 dark:text-stone-300">
+              <Stars rating={product.rating} size="w-3.5 h-3.5" />
+              {product.rating} ({product.reviewCount})
             </div>
-
-            {product?.rating != null && (
-              <span
-                className="
-                  text-[11px]
-                  font-semibold
-                  text-stone-500
-                  dark:text-stone-400
-                "
-              >
-                {product.rating}
-              </span>
-            )}
-          </div>
+          )}
 
           {/* =================================================
               SKU SUMMARY
@@ -1235,6 +1204,12 @@ const validateQty = (e) => {
                     {formatPrice(maxPrice)}
                   </span>
                 )}
+
+                {minPrice === maxPrice && minPrice < minOriginalPrice && (
+                  <s className="text-xs text-stone-500 dark:text-stone-400">
+                    ₹{formatPrice(minOriginalPrice)}
+                  </s>
+                )}
               </div>
 
               {hasVariants && (
@@ -1243,14 +1218,14 @@ const validateQty = (e) => {
                     text-[9px]
                     font-medium
                     ${
-                      product?.totalStock > 0
+                      totalStock > 0
                         ? 'text-emerald-600'
                         : 'text-rose-500'
                     }
                   `}
                 >
-                  {product?.totalStock > 0
-                    ? `${product.totalStock} available`
+                  {totalStock > 0
+                    ? `${totalStock} available`
                     : 'Out of stock'}
                 </span>
               )}
@@ -1264,7 +1239,7 @@ const validateQty = (e) => {
               disabled={
                 hasVariants &&
                 Number(
-                  product?.totalStock || 0
+                  totalStock || 0
                 ) <= 0
               }
               className="
@@ -1433,11 +1408,7 @@ const validateQty = (e) => {
                               quickViewSlide
                             ]
                           }
-                          src={
-                            quickViewImages[
-                              quickViewSlide
-                            ]
-                          }
+                          src={photo(quickViewImages[quickViewSlide], 1600)}
                           alt={
                             product?.title ||
                             'Product'
@@ -1597,7 +1568,7 @@ const validateQty = (e) => {
                             `}
                           >
                             <img
-                              src={imageUrl}
+                              src={photo(imageUrl, 240)}
                               alt=""
                               referrerPolicy="no-referrer"
                               className="
@@ -2534,10 +2505,10 @@ const validateQty = (e) => {
                     <button
                       type="button"
                       onClick={() =>
-                        toggleWishlist(
-                          product.id
-                        )
+                        toggleWishlist(product, selectedVariant)
                       }
+                      aria-label={isOptionWishlisted ? "Remove from wishlist" : "Save to wishlist"}
+                      aria-pressed={isOptionWishlisted}
                       className="
                         w-12
                         flex-shrink-0
@@ -2558,7 +2529,7 @@ const validateQty = (e) => {
                         className={`
                           w-5 h-5
                           ${
-                            isWishlisted
+                            isOptionWishlisted
                               ? 'fill-rose-500 text-rose-500'
                               : ''
                           }

@@ -1,15 +1,23 @@
 const Joi = require("joi");
 
-const createProductSchema = Joi.object({
-  title: Joi.string().min(3).max(200).required(),
-  sku: Joi.string().min(3).max(20).optional(),
-  categoryId: Joi.number().integer().required(),
-  description: Joi.string().min(3).max(500).required(),
-  images: Joi.optional(), //TODO: add the validation for files
-  isEnabled: Joi.boolean(),
-  variants: Joi.optional(),
-});
+const positiveId = Joi.number().integer().positive().max(2147483647);
 
-module.exports = {
-  createProductSchema
-};
+// The product fields of the add and edit forms. Variants are checked in
+// productService (toVariantData).
+const productSchema = Joi.object({
+  title: Joi.string().trim().min(2).max(200).required().label("Title"),
+  description: Joi.string().trim().max(5000).required().label("Description"),
+  categoryId: positiveId.required()
+    .messages({ "*": "Choose a category." }),
+  isEnabled: Joi.boolean().empty("").default(true)
+    .messages({ "*": "Status must be active or inactive." }),
+})
+  .messages({
+    "any.required": "{#label} is required.",
+    "string.empty": "{#label} is required.",
+    "string.min": "{#label} must be at least {#limit} characters.",
+    "string.max": "{#label} can have up to {#limit} characters.",
+  })
+  .options({ stripUnknown: true });
+
+module.exports = { productSchema };

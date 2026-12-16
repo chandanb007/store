@@ -12,23 +12,30 @@ import {
   ShoppingBasket,
   BookmarkCheck,ArchiveRestore
 } from "lucide-react";
+import { photo } from "../../../utils/photo.js";
 
 const ProductListing = ({ handleOpenEdit,products,deleteProduct,restoreProduct,loadProducts,filters }) => {
-  const handleDeleteProduct = (id) => {
-    deleteProduct(id);
-    loadProducts(filters);
+  // Wait for the change before reloading, or the list shows the old state.
+  const handleDeleteProduct = async (product) => {
+    if (!window.confirm(`Delete "${product.title}"? It will be hidden from the store. You can restore it later.`)) {
+      return;
+    }
+    if (await deleteProduct(product.id)) {
+      await loadProducts(filters);
+    }
   }
-  const handleRestoreProduct = (id) => {
-    restoreProduct(id);
-    loadProducts(filters);
+  const handleRestoreProduct = async (id) => {
+    if (await restoreProduct(id)) {
+      await loadProducts(filters);
+    }
   }
  
   return (
     <div className="bg-white dark:bg-stone-900/60 backdrop-blur-md border border-stone-200/40 dark:border-stone-800/30 rounded-2xl shadow-xs hover:shadow-md transition-all duration-300 overflow-hidden text-xs">
        <div className="overflow-x-auto text-gold-600">
-        <table className="w-full text-left font-sans text-[#2D2926] dark:text-stone-105">
+        <table className="w-full text-left font-sans text-[#2D2926] dark:text-stone-100">
           <thead>
-            <tr className="border-b border-stone-150 dark:border-stone-850 text-stone-400 uppercase tracking-widest text-[9px] font-bold bg-[#FDFCF8] dark:bg-stone-955/20">
+            <tr className="border-b border-stone-100 dark:border-stone-800 text-stone-400 uppercase tracking-widest text-[9px] font-bold bg-[#FDFCF8] dark:bg-stone-950/20">
               <th className="py-3 px-4">Item Detail</th>
               <th className="py-3 px-4">Category</th>
               <th className="py-3 px-4">Price Range</th>
@@ -38,7 +45,7 @@ const ProductListing = ({ handleOpenEdit,products,deleteProduct,restoreProduct,l
               <th className="py-3 px-4 text-center">Admin Controls</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-105 dark:divide-stone-850/40 text-stone-700 dark:text-stone-300 font-medium whitespace-nowrap">
+          <tbody className="divide-y divide-stone-100 dark:divide-stone-800/40 text-stone-700 dark:text-stone-300 font-medium whitespace-nowrap">
             {products.products?.length == 0 ?
                  <tr
                 key="none"
@@ -55,10 +62,10 @@ const ProductListing = ({ handleOpenEdit,products,deleteProduct,restoreProduct,l
               >
                 {/* Title and image block */}
                 <td className="py-3 px-4 flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-lg overflow-hidden bg-white border border-stone-150 dark:border-[#D4AF37]/15 flex-shrink-0 animate-fade-in animate-dur-300">
+                  <div className="w-11 h-11 rounded-lg overflow-hidden bg-white border border-stone-100 dark:border-[#D4AF37]/15 flex-shrink-0 animate-fade-in animate-dur-300">
                     <img
-                      alt={p.productMedia[0]?.media?.altText}
-                      src={`${p.image}`}
+                      alt={p.productMedia[0]?.media?.altText ?? p.title}
+                      src={photo(p.image, 240) ?? undefined}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
@@ -75,7 +82,7 @@ const ProductListing = ({ handleOpenEdit,products,deleteProduct,restoreProduct,l
 
                 {/* Category */}
                 <td className="py-3 px-4">
-                  <span className="px-2 py-0.5 rounded-full bg-gold-100 dark:bg-gold-955/20 text-[10px] font-bold uppercase tracking-wider text-gold-700 dark:text-gold-200 flex items-center gap-1 w-fit border border-[#D4AF37]/20">
+                  <span className="px-2 py-0.5 rounded-full bg-gold-100 dark:bg-gold-900/20 text-[10px] font-bold uppercase tracking-wider text-gold-700 dark:text-gold-200 flex items-center gap-1 w-fit border border-[#D4AF37]/20">
                     <Tag className="w-3 h-3 text-gold-600" />
                     {p.category.name}
                   </span>
@@ -98,7 +105,7 @@ const ProductListing = ({ handleOpenEdit,products,deleteProduct,restoreProduct,l
                     className={`font-bold font-mono text-xs flex items-center gap-1.5 ${
                       p.totalStock <= 5
                         ? "text-amber-600 animate-pulse font-sans"
-                        : "text-stone-850 dark:text-white font-sans"
+                        : "text-stone-800 dark:text-white font-sans"
                     }`}
                   >
                     {p.totalStock <= 5 && (
@@ -107,7 +114,7 @@ const ProductListing = ({ handleOpenEdit,products,deleteProduct,restoreProduct,l
                     {p.totalStock > 0 && (
                       <BookmarkCheck className="w-3 h-3 text-gold-600" />
                     )}
-                    {p.totalStock} Sku
+                    {p.totalStock} in stock
                   </span>
                 </td>
                  <td className="py-3 px-4">
@@ -132,8 +139,8 @@ const ProductListing = ({ handleOpenEdit,products,deleteProduct,restoreProduct,l
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      onClick={() => p.deletedAt == null ? handleDeleteProduct(p.id) : handleRestoreProduct(p.id)}
-                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-850 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-955/10 text-stone-400 hover:text-rose-555 hover:text-rose-500 transition-colors cursor-pointer"
+                      onClick={() => p.deletedAt == null ? handleDeleteProduct(p) : handleRestoreProduct(p.id)}
+                      className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-800 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/10 text-stone-400 hover:text-rose-500 transition-colors cursor-pointer"
                       title={p.deletedAt == null ? `Dismantle Entry` : 'Restore'}
                     >
                       {p.deletedAt == null ? 

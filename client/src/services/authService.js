@@ -8,6 +8,15 @@ export const register = (user) => {
   return api.post("/auth/register", user);
 };
 
+// The signed-in user, as the server knows them.
+export const getMe = () => {
+  return api.get("/auth/me");
+};
+
+export const updateMe = (changes) => {
+  return api.patch("/auth/me", changes);
+};
+
 export const logout = () => {
   localStorage.removeItem("token");
 };

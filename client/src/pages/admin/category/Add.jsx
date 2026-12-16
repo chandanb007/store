@@ -16,7 +16,7 @@ const Add = ({handleCreate,setNewCatName,setNewCatDes,newCatName,newCatDes }) =>
         <>
        
          <div className="lg:col-span-4 bg-white dark:bg-stone-900/60 backdrop-blur-md border border-stone-200/40 dark:border-stone-800/30 p-6 rounded-2xl shadow-xs hover:shadow-md transition-all duration-300 space-y-4">
-                  <div className="flex items-center gap-2 border-b border-stone-100 dark:border-stone-850 pb-3">
+                  <div className="flex items-center gap-2 border-b border-stone-100 dark:border-stone-800 pb-3">
                     <Plus className="w-5 h-5 text-gold-500" />
                     <h3 className="font-serif text-base font-bold text-stone-900 dark:text-stone-100">
                       Create Category
@@ -32,10 +32,12 @@ const Add = ({handleCreate,setNewCatName,setNewCatDes,newCatName,newCatDes }) =>
                       <input
                         type="text"
                         required
+                        minLength={3}
+                        maxLength={200}
                         value={newCatName}
                         onChange={(e) => setNewCatName(e.target.value)}
                         placeholder="e.g. Modern Ceramics"
-                        className="w-full text-xs px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder-stone-405 focus:outline-none focus:ring-1 focus:ring-gold-500"
+                        className="w-full text-xs px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-gold-500"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -43,13 +45,11 @@ const Add = ({handleCreate,setNewCatName,setNewCatDes,newCatName,newCatDes }) =>
                         Description
                       </label>
                       <textarea
-                        row="5"
-                        type="text"
+                        rows="5"
                         value={newCatDes}
-                        required
                         onChange={(e) => setNewCatDes(e.target.value)}
-                        placeholder="Category description"
-                        className="w-full text-xs px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder-stone-405 focus:outline-none focus:ring-1 focus:ring-gold-500"
+                        placeholder="Category description (optional)"
+                        className="w-full text-xs px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder-stone-400 focus:outline-none focus:ring-1 focus:ring-gold-500"
                       ></textarea>
                     </div>
         
@@ -61,12 +61,12 @@ const Add = ({handleCreate,setNewCatName,setNewCatDes,newCatName,newCatDes }) =>
                     </button>
                   </form>
         
-                  <div className="text-[10px] text-stone-400 leading-relaxed bg-stone-50 dark:bg-stone-950 p-3.5 rounded-xl border border-stone-200/40 dark:border-stone-850/40">
+                  <div className="text-[10px] text-stone-400 leading-relaxed bg-stone-50 dark:bg-stone-950 p-3.5 rounded-xl border border-stone-200/40 dark:border-stone-800/40">
                     <span className="font-bold text-stone-500 dark:text-stone-300 block mb-1">
                       💡 Administration Note:
                     </span>
-                    New categories will not immediately populate the customer e-commerce
-                    filters, storefront menus, and inventory logs seamlessly.
+                    New categories start hidden from the store. Use the eye
+                    button in the list to show a category to customers.
                   </div>
                 </div>
 

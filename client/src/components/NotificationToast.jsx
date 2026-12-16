@@ -28,11 +28,11 @@ export const NotificationToast = () => {
             initial={{ opacity: 0, y: 30, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.2 } }}
-            className="pointer-events-auto flex items-center justify-between gap-3 p-4 bg-white dark:bg-stone-900 shadow-xl rounded-xl border border-stone-105 dark:border-stone-800"
+            className="pointer-events-auto flex items-center justify-between gap-3 p-4 bg-white dark:bg-stone-900 shadow-xl rounded-xl border border-stone-100 dark:border-stone-800"
           >
             <div className="flex items-center gap-3">
               {getIcon(notification.type)}
-              <p className="text-xs font-semibold text-stone-800 dark:text-stone-101">
+              <p className="text-xs font-semibold text-stone-800 dark:text-stone-100">
                 {notification.message}
               </p>
             </div>

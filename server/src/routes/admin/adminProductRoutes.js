@@ -1,32 +1,34 @@
 const { createUploader } = require("../../middleware/uploader.js");
-const validate = require("../../middleware/validate.js");
-const { createProductSchema } = require("../../validators/productValidator.js");
+const checkImages = require("../../middleware/checkImages.js");
 
 const productUpload = createUploader("products");
 const express = require("express");
 const router = express.Router();
+router.param("id", require("../../middleware/numericId"));
 
 const productController = require("../../controllers/productController.js");
 const { auth, allowRoles } = require("../../middleware/auth.js");
 
 //public endpoint
 router.get("/", auth,allowRoles("ADMIN"),productController.getProducts);
-router.get("/:id", productController.getProductById);
+router.get("/:id", auth, allowRoles("ADMIN"), productController.getProductById);
 //admin only endpoints
+// Check the login before multer saves any uploaded file to disk.
 router.post(
   "/",
-  productUpload.any(),
   auth,
   allowRoles("ADMIN"),
-  // validate(createProductSchema),
-  productController.createProduct,
+  productUpload.any(),
+  checkImages,
+  productController.createProduct, // fields are checked in productService
 );
 
 router.post(
   "/:id",
-  productUpload.any(),
   auth,
   allowRoles("ADMIN"),
+  productUpload.any(),
+  checkImages,
   productController.updateProduct,
 );
 
@@ -44,7 +46,6 @@ router.put(
 );
 router.get(
   "/:id/inventory",
-  productUpload.none(),
   auth,
   allowRoles("ADMIN"),
   productController.inventoryHistory,

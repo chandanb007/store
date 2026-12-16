@@ -4,3 +4,6 @@ node_modules
 /prisma/dev.db
 /src/generated/prisma
 /uploads/
+
+# Store appearance saved from the admin (per environment)
+/data/

@@ -16,7 +16,7 @@ const updateAddress = async (req, res,next) => {
      try{
         let body =  req.body;
         body['userId'] = req.user.userId;
-        const address = await addressService.updateAddress(body, req.params.id);
+        const address = await addressService.updateAddress(body, req.params.id, req.user.userId);
         return success(res, "Address updated", address, 200);
    }catch(error){
         next(error)

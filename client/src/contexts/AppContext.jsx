@@ -1,66 +1,35 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { INITIAL_PRODUCTS, INITIAL_COUPONS } from '../data.js';
-import { login as authLogin } from "../services/authService";
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { login as authLogin, register as authRegister, getMe as authGetMe, updateMe as authUpdateMe } from "../services/authService";
 import * as categoryService from "../services/categoryService.js";
 import * as productService from "../services/productService.js";
-import * as publicProductService from "../services/public/productService.js";
 import * as publicCategoryService from "../services/public/categoryService.js";
 import * as publicCartService from "../services/public/cartService.js";
 import * as addressService from "../services/public/addressService.js";
 import * as checkoutService from "../services/public/checkoutService.js";
+import * as wishlistService from "../services/public/wishlistService.js";
 import * as orderService from "../services/public/orderService.js";
 import * as adminOrderService from "../services/admin/orderService.js";
+import * as settingsService from "../services/settingsService.js";
+import { THEME_DEFAULTS, applyTheme, loadFont } from "../utils/theme.js";
 
 const AppContext = createContext(undefined);
 
 
 // Helper functions for dynamic hex shading
-const hexToRgb = (hex) => {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  return result
-    ? {
-        r: parseInt(result[1], 16),
-        g: parseInt(result[2], 16),
-        b: parseInt(result[3], 16),
-      }
-    : { r: 212, g: 175, b: 55 }; // default gold r,g,b
-};
-
-const rgbToHex = (r, g, b) => {
-  const clamp = (val) => Math.round(Math.max(0, Math.min(255, val)));
-  return (
-    "#" +
-    [clamp(r), clamp(g), clamp(b)]
-      .map((x) => {
-        const hex = x.toString(16);
-        return hex.length === 1 ? "0" + hex : hex;
-      })
-      .join("")
-  );
-};
-
-const adjustShade = (hex, percent) => {
+const GUEST_WISHLIST = "guest_wishlist";
+const readGuestWishlist = () => {
   try {
-    const { r, g, b } = hexToRgb(hex);
-    if (percent > 0) {
-      const factor = percent / 100;
-      return rgbToHex(
-        r + (255 - r) * factor,
-        g + (255 - g) * factor,
-        b + (255 - b) * factor,
-      );
-    } else {
-      const factor = Math.abs(percent) / 100;
-      return rgbToHex(r * (1 - factor), g * (1 - factor), b * (1 - factor));
-    }
-  } catch (e) {
-    return hex;
+    const saved = JSON.parse(localStorage.getItem(GUEST_WISHLIST));
+    return Array.isArray(saved) ? saved.filter((item) => item?.variantId) : [];
+  } catch {
+    return [];
   }
 };
+const saveGuestWishlist = (items) => localStorage.setItem(GUEST_WISHLIST, JSON.stringify(items));
+
 export const AppProvider = ({ children }) => {
   // Load initial states from localStorage or defaults
   const [products, setProducts] = useState([]);
-  const [publicProducts,setPublicProducts] = useState([]);
   const [orderNumber,setOrderNumber] = useState();
 
   const [gustCart, setGuestCart] = useState(() => {
@@ -71,81 +40,81 @@ export const AppProvider = ({ children }) => {
     const stored = localStorage.getItem("user_cart");
     return stored ? JSON.parse(stored) : [];
   });
-  const [wishlist, setWishlist] = useState(() => {
-    const stored = localStorage.getItem("ht_wishlist");
-    return stored;
-  });
+  // One entry per saved option: { variantId, productId, ... }. Kept on the
+  // server when signed in, and in this browser when not.
+  const [wishlist, setWishlist] = useState(readGuestWishlist);
+  const wishlistQueue = useRef(Promise.resolve());
 
-  const [orders, setOrders] = useState();
+  const [orders, setOrders] = useState([]);
    const [addresses, setAddresses] = useState(() => {
     const stored = localStorage.getItem("ht_addresses");
      return stored ? JSON.parse(stored) : "";
   });
 
-  const [coupons, setCoupons] = useState(() => {
-    const stored = localStorage.getItem("ht_coupons");
-    return stored ? JSON.parse(stored) : INITIAL_COUPONS;
-  });
-
-  const [users, setUsers] = useState(() => {
-    const stored = localStorage.getItem("ht_users");
-    return stored ? JSON.parse(stored) : [];
-  });
   const [orderData,setOrderData] = useState([]);
 
   const [currentUser, setCurrentUser] = useState(() => {
     const stored = localStorage.getItem("ht_current_user");
-    return stored ? JSON.parse(stored) : []; // Logged in as customer by default for smooth demo
-  });
-
-  const [theme, setTheme] = useState(() => {
-    const stored = localStorage.getItem("ht_theme");
-    return stored || "light";
-  });
-
-  const [themeConfig, setThemeConfig] = useState(() => {
-    const stored = localStorage.getItem("ht_theme_config");
-    return stored
-      ? JSON.parse(stored)
-      : {
-          primaryGold: "#b89047",
-          secondaryMaroon: "#2563eb",
-          serifFont: "Outfit",
-          radius: "12px",
-          bgLight: "#f8fafc",
-          bgDark: "#0b0f19",
-          tagline: "Magnificent Living & Household Masterpieces",
-          logoText: "CASA'LUX",
-        };
-  });
-  const [categories, setCategories] = useState([]);
-  useEffect(() => {   
-    const currentUser = localStorage.getItem("ht_current_user");
-     const user = JSON.parse(currentUser);
-    if (user != null) {
-       if ((user.role) == 'ADMIN') {
-        loadProducts();
-         loadCategories();
-         getUserAddresses();
-      }else {
-         loadPublicProducts();
-         loadPublicCategories();
-         getUserAddresses();
-      }
-    }else {
-      loadPublicProducts();
-      loadPublicCategories();
-    }  
-    getOrders();
-  }, []);
- const loadPublicProducts = async (filters) => {
+    // Guests are null. Older builds saved "[]" for guests, so anything
+    // without an id is treated as logged out.
     try {
-      const response = await publicProductService.getPublicProducts(filters);
-      setProducts(response.data.data);
-    } catch (error) {
-      console.error(error);
+      const user = stored ? JSON.parse(stored) : null;
+      return user && !Array.isArray(user) && user.id ? user : null;
+    } catch {
+      return null;
     }
-  };
+  });
+
+  // Store appearance: cached copy first (instant paint), then the server's.
+  const [themeConfig, setThemeConfig] = useState(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("ht_theme_config"));
+      return { ...THEME_DEFAULTS, ...(stored && typeof stored === "object" ? stored : {}) };
+    } catch {
+      return { ...THEME_DEFAULTS };
+    }
+  });
+
+  // Light/dark: the visitor's own choice if they made one, otherwise the
+  // store's default mode ("system" follows the computer's setting).
+  const modeFor = (defaultMode) =>
+    defaultMode === "light" || defaultMode === "dark"
+      ? defaultMode
+      : window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  const [theme, setTheme] = useState(() => {
+    const chosen = localStorage.getItem("ht_theme");
+    return chosen === "light" || chosen === "dark" ? chosen : modeFor(themeConfig.defaultMode);
+  });
+
+  // Fetch the saved store theme for every visitor.
+  useEffect(() => {
+    settingsService
+      .getTheme()
+      .then((response) => {
+        const saved = { ...THEME_DEFAULTS, ...response.data.data.theme };
+        setThemeConfig(saved);
+        const chosen = localStorage.getItem("ht_theme");
+        if (chosen !== "light" && chosen !== "dark") setTheme(modeFor(saved.defaultMode));
+      })
+      .catch(() => {}); // keep the cached theme if the server is unreachable
+  }, []);
+  const [categories, setCategories] = useState([]);
+  useEffect(() => {
+    if (currentUser?.role === 'ADMIN') {
+      loadProducts();
+      loadCategories();
+    } else {
+      loadPublicCategories();
+    }
+    if (currentUser) {
+      getUserAddresses();
+    }
+  }, []);
+  // `orders` is the admin list, loaded by the order page itself. Shoppers'
+  // own orders are loaded by components/OrderHistory.jsx.
+  useEffect(() => {
+    if (!currentUser) setOrders([]);
+  }, [currentUser?.id]);
   const loadProducts = async (filters) => {
     try {
       const response = await productService.getProducts(filters);
@@ -170,11 +139,6 @@ export const AppProvider = ({ children }) => {
       console.error(error);
     }
   };
-  const [disabledCategories, setDisabledCategories] = useState(() => {
-    const stored = localStorage.getItem("ht_disabled_categories");
-    return stored ? JSON.parse(stored) : [];
-  });
-
   const [notifications, setNotifications] = useState([]);
 
   // Sync theme changes
@@ -182,111 +146,64 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem("ht_theme_config", JSON.stringify(themeConfig));
   }, [themeConfig]);
 
-  // Sync categories changes
+  // Load the heading font
   useEffect(() => {
-    localStorage.setItem("ht_categories", JSON.stringify(categories));
-  }, [categories]);
-
-  // Sync disabled categories changes
-  useEffect(() => {
-    localStorage.setItem(
-      "ht_disabled_categories",
-      JSON.stringify(disabledCategories),
-    );
-  }, [disabledCategories]);
-
-  // Inject Google Fonts dynamic loader
-  useEffect(() => {
-    if (themeConfig?.serifFont) {
-      const fontId = "custom-serif-family-head";
-      let fontLink = document.getElementById(fontId);
-      if (!fontLink) {
-        fontLink = document.createElement("link");
-        fontLink.id = fontId;
-        fontLink.rel = "stylesheet";
-        document.head.appendChild(fontLink);
-      }
-      const fontParam = themeConfig.serifFont.replace(/\s+/g, "+");
-      fontLink.href = `https://fonts.googleapis.com/css2?family=${fontParam}:wght@400;500;600;700&display=swap`;
-    }
+    loadFont(themeConfig?.serifFont);
   }, [themeConfig?.serifFont]);
 
-  // Apply Theme custom properties to root document
+  // Apply the theme's colours, radius and backgrounds as CSS variables
   useEffect(() => {
-    const root = document.documentElement;
-    if (!themeConfig) return;
-
-    // Set custom font & backgrounds
-    root.style.setProperty(
-      "--font-serif-custom",
-      `"${themeConfig.serifFont}", Georgia, serif`,
-    );
-    root.style.setProperty("--radius-custom", themeConfig.radius);
-    root.style.setProperty("--bg-light", themeConfig.bgLight);
-    root.style.setProperty("--bg-dark", themeConfig.bgDark);
-
-    // Apply primary gold shades
-    const primaryGold = themeConfig.primaryGold || "#d4af37";
-    root.style.setProperty("--gold-50", adjustShade(primaryGold, 90));
-    root.style.setProperty("--gold-100", adjustShade(primaryGold, 75));
-    root.style.setProperty("--gold-200", adjustShade(primaryGold, 55));
-    root.style.setProperty("--gold-300", adjustShade(primaryGold, 35));
-    root.style.setProperty("--gold-400", adjustShade(primaryGold, 15));
-    root.style.setProperty("--gold-500", primaryGold);
-    root.style.setProperty("--gold-600", adjustShade(primaryGold, -15));
-    root.style.setProperty("--gold-700", adjustShade(primaryGold, -35));
-    root.style.setProperty("--gold-800", adjustShade(primaryGold, -55));
-    root.style.setProperty("--gold-900", adjustShade(primaryGold, -75));
-
-    // Apply secondary maroon shades
-    const secondaryMaroon = themeConfig.secondaryMaroon || "#800020";
-    root.style.setProperty("--maroon-50", adjustShade(secondaryMaroon, 90));
-    root.style.setProperty("--maroon-100", adjustShade(secondaryMaroon, 75));
-    root.style.setProperty("--maroon-200", adjustShade(secondaryMaroon, 55));
-    root.style.setProperty("--maroon-300", adjustShade(secondaryMaroon, 35));
-    root.style.setProperty("--maroon-400", adjustShade(secondaryMaroon, 15));
-    root.style.setProperty("--maroon-500", secondaryMaroon);
-    root.style.setProperty("--maroon-600", adjustShade(secondaryMaroon, -15));
-    root.style.setProperty("--maroon-700", adjustShade(secondaryMaroon, -35));
-    root.style.setProperty("--maroon-800", adjustShade(secondaryMaroon, -55));
-    root.style.setProperty("--maroon-900", adjustShade(secondaryMaroon, -75));
+    applyTheme(themeConfig);
+    if (themeConfig?.logoText) {
+      document.title = themeConfig.tagline
+        ? `${themeConfig.logoText} — ${themeConfig.tagline}`
+        : themeConfig.logoText;
+    }
   }, [themeConfig]);
 
-  // Sync state with localStorage
-  // useEffect(() => {
-  //   localStorage.setItem("ht_products", JSON.stringify(products));
-  // }, [products]);
-
   useEffect(() => {
-    console.log(cart)
     localStorage.setItem("user_cart", JSON.stringify(cart));
   },[cart]);
   
   useEffect(() => {
     localStorage.setItem("guest_cart", JSON.stringify(gustCart));
   }, [gustCart]);
+  // Signed in: load the saved list. Signed out or session ended: show only
+  // what this browser holds, never the last user's list.
   useEffect(() => {
-   
-  }, [wishlist]);
+    if (currentUser) loadWishlist().catch(() => {});
+    else setWishlist(readGuestWishlist());
+  }, [currentUser?.id]);
 
   useEffect(() => {
-    localStorage.setItem("ht_orders", JSON.stringify(orders));
-  }, [orders]);
+    // Older builds kept orders, with addresses, in the browser after sign-out.
+    // They also kept sample data and unused copies.
+    for (const key of ["orders", "wishlist", "coupons", "users", "categories", "disabled_categories", "products"]) {
+      localStorage.removeItem(`ht_${key}`);
+    }
+  }, []);
 
+  // The saved user is only a cache: on load, ask the server who the token
+  // belongs to, so an edited or stale copy (e.g. a changed role) is corrected.
+  // An expired token gets a 401, which signs the shopper out (services/api.js).
   useEffect(() => {
-    localStorage.setItem("ht_coupons", JSON.stringify(coupons));
-  }, [coupons]);
-
-  useEffect(() => {
-    localStorage.setItem("ht_users", JSON.stringify(users));
-  }, [users]);
+    if (!localStorage.getItem("token")) {
+      setCurrentUser(null);
+      return;
+    }
+    authGetMe()
+      .then((response) => {
+        const user = response.data?.data;
+        if (user?.id) setCurrentUser(user);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     localStorage.setItem("ht_current_user", JSON.stringify(currentUser));
   }, [currentUser]);
 
   useEffect(() => {
-    localStorage.setItem("ht_theme", theme);
     const root = window.document.documentElement;
     if (theme === "dark") {
       root.classList.add("dark");
@@ -309,7 +226,10 @@ export const AppProvider = ({ children }) => {
   };
 
   const toggleTheme = () => {
-    setTheme((prev) => (prev === "light" ? "dark" : "light"));
+    const next = theme === "light" ? "dark" : "light";
+    // Saved only when the visitor picks, so the store default applies until then.
+    localStorage.setItem("ht_theme", next);
+    setTheme(next);
     addNotification(
       "info",
       `Switched to ${theme === "light" ? "Dark" : "Light"} theme`,
@@ -323,6 +243,7 @@ export const AppProvider = ({ children }) => {
       formData.append("title", formState.title);
       formData.append("description", formState.description);
       formData.append("categoryId", formState.categoryId);
+      formData.append("isEnabled", formState.isEnabled ?? "true");
 
       formState.images.forEach((file) => {
         formData.append("primaryImages", file);
@@ -379,10 +300,13 @@ export const AppProvider = ({ children }) => {
         .forEach((image) => {
           formData.append("primaryImages", image);
         });
+      // Only new files are uploaded; saved images are already on the server.
       formState.variants.forEach((variant, index) => {
-        variant.images.forEach((file) => {
-          formData.append(`variantImages_${index}`, file);
-        });
+        variant.images
+          .filter((image) => !image.isExisting)
+          .forEach((file) => {
+            formData.append(`variantImages_${index}`, file);
+          });
       });
       formData.append(
         "variants",
@@ -441,160 +365,159 @@ export const AppProvider = ({ children }) => {
     };
   }
 
-  const addReview = (productId, rating, comment) => {
-    if (!currentUser) {
-      addNotification("error", "Please login to submit reviews.");
-      return;
-    }
-    const newReview = {
-      id: `rev-${Date.now()}`,
-      userName: currentUser.firstName,
-      rating,
-      comment,
-      date: new Date().toISOString().split("T")[0],
-    };
-
-    setProducts((prev) =>
-      prev.map((p) => {
-        if (p.id === productId) {
-          const updatedReviews = [newReview, ...p.reviews];
-          const avgRating = parseFloat(
-            (
-              updatedReviews.reduce((sum, r) => sum + r.rating, 0) /
-              updatedReviews.length
-            ).toFixed(1),
-          );
-          return {
-            ...p,
-            reviews: updatedReviews,
-            rating: avgRating,
-          };
-        }
-        return p;
-      }),
-    );
-    addNotification("success", "Thank you for your valuable feedback!");
-  };
-
  
-  // Wishlist Actions
-  const toggleWishlist = (productId) => {
-    if (!currentUser) {
-      addNotification("info", "Please sign in to save wishlist items.");
+  // Wishlist. The token, not currentUser, says who is signed in, as these also
+  // run in the middle of signing in.
+  const loadWishlist = async () => {
+    const token = localStorage.getItem("token");
+    if (token) {
+      const response = await wishlistService.getWishlist();
+      if (localStorage.getItem("token") === token) setWishlist(response.data.data);
       return;
     }
-
-    let updatedWishlist;
-    if (wishlist.includes(productId)) {
-      updatedWishlist = wishlist.filter((id) => id !== productId);
-      addNotification("info", "Removed from Wishlist");
-    } else {
-      updatedWishlist = [...wishlist, productId];
-      addNotification("success", "Added to Wishlist");
+    const saved = readGuestWishlist();
+    if (!saved.length) {
+      setWishlist([]);
+      return;
     }
-
-    setWishlist(updatedWishlist);
-
-    // Update users catalog as well
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === currentUser.id ? { ...u, wishlist: updatedWishlist } : u,
-      ),
-    );
-    setCurrentUser((prev) =>
-      prev ? { ...prev, wishlist: updatedWishlist } : null,
-    );
+    const response = await wishlistService.getWishlistDetails(saved.map((item) => item.variantId));
+    if (localStorage.getItem("token")) return;
+    const details = new Map(response.data.data.map((item) => [item.variantId, item]));
+    setWishlist(readGuestWishlist().map((item) => ({
+      ...item,
+      title: item.product?.title,
+      available: false,
+      ...details.get(item.variantId),
+    })));
   };
 
-
-  const updateOrderStatus = (orderId, status, trackingNumber) => {
-    setOrders((prev) =>
-      prev.map((o) => {
-        if (o.id === orderId) {
-          return {
-            ...o,
-            status,
-            trackingNumber: trackingNumber || o.trackingNumber,
-          };
-        }
-        return o;
-      }),
-    );
-    addNotification("success", `Order status updated to: ${status}`);
+  // Changes run one after another, so quick taps can't overwrite each other.
+  const changeWishlist = (change) => {
+    const run = wishlistQueue.current.then(async () => {
+      const token = localStorage.getItem("token");
+      try {
+        const response = await change();
+        if (localStorage.getItem("token") === token) setWishlist(response.data.data);
+        return true;
+      } catch (error) {
+        addNotification("error", error.response?.data?.message || "Your wishlist couldn't be updated. Please try again.");
+        await loadWishlist().catch(() => {});
+        return false;
+      }
+    });
+    wishlistQueue.current = run;
+    return run;
   };
-  
 
-  const register = (email, name, passwordEncoded, role) => {
-    const alreadyExists = users.some(
-      (u) => u.email.toLowerCase() === email.toLowerCase(),
-    );
-    if (alreadyExists) {
-      return { success: false, error: "Email address already registered." };
+  const removeFromWishlist = (...variantIds) => {
+    setWishlist((prev) => prev.filter((item) => !variantIds.includes(item.variantId)));
+    if (!localStorage.getItem("token")) {
+      saveGuestWishlist(readGuestWishlist().filter((item) => !variantIds.includes(item.variantId)));
+      return Promise.resolve(true);
     }
-
-    const newUser = {
-      id: `user-${Date.now()}`,
-      email,
-      name,
-      role,
-      addresses: [],
-      wishlist: [],
-    };
-
-    setUsers((prev) => [...prev, newUser]);
-    setCurrentUser(newUser);
-    setWishlist([]);
-    addNotification(
-      "success",
-      `Account created successfully. Welcome ${name}!`,
-    );
-    return { success: true };
+    return changeWishlist(async () => {
+      let response;
+      for (const id of variantIds) response = await wishlistService.removeFromWishlist(id);
+      return response;
+    });
   };
+
+  // With an option chosen, saves or removes that option. Without one (the heart
+  // on a product card), removes every saved option or saves the first in stock.
+  const toggleWishlist = async (product, chosen) => {
+    const saved = wishlist.filter((item) => (chosen ? item.variantId === chosen.id : item.productId === product.id));
+    if (saved.length) {
+      if (await removeFromWishlist(...saved.map((item) => item.variantId))) {
+        addNotification("info", `${product.title} removed from your wishlist.`);
+      }
+      return;
+    }
+    const options = (product.variants ?? []).filter((v) => v.isEnabled !== false);
+    const variant = chosen ?? options.find((v) => v.qty > 0) ?? options[0];
+    if (!variant) {
+      addNotification("error", `${product.title} isn't available right now.`);
+      return;
+    }
+    const entry = { variantId: variant.id, productId: product.id };
+    setWishlist((prev) => [entry, ...prev.filter((item) => item.variantId !== variant.id)]);
+    if (!localStorage.getItem("token")) {
+      saveGuestWishlist([{ ...entry, product, variant }, ...readGuestWishlist().filter((item) => item.variantId !== variant.id)]);
+    } else if (!(await changeWishlist(() => wishlistService.addToWishlist([variant.id])))) {
+      return;
+    }
+    addNotification("success", `${product.title} saved to your wishlist.`);
+  };
+
+  const moveToCart = async (item) => {
+    const variant = { ...item.variant, id: item.variantId, sku: item.sku, price: item.price, discountedPrice: item.discountedPrice, qty: item.qty };
+    const product = item.product ?? { id: item.productId, title: item.title };
+    if (!(await addToCart(product, 1, variant))) return;
+    if ((await removeFromWishlist(item.variantId)) && currentUser) {
+      addNotification("success", `${item.title} moved to your cart.`);
+    }
+  };
+
+  // Creates the account on the server, then signs in. Returns
+  // { success } or { success: false, error }.
+  const register = async ({ firstName, lastName, email, mobile, password }) => {
+    try {
+      await authRegister({ firstName, lastName, email, mobile, password });
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.message || "We couldn't create your account. Please try again.",
+      };
+    }
+    return login(email, password);
+  };
+
 
   const logout = () => {
     setCurrentUser(null);
     localStorage.removeItem("token");
     setWishlist([]);
-    clearCart();
+    setCart([]); // only on this screen: the account keeps its cart
     addNotification("info", "Logged out successfully. Have a nice day!");
   };
 
-  const updateProfile = (name, addresses) => {
-    if (!currentUser) return;
-    const updatedUser = { ...currentUser, name, addresses };
-    setCurrentUser(updatedUser);
-    setUsers((prev) =>
-      prev.map((u) => (u.id === currentUser.id ? updatedUser : u)),
-    );
-    addNotification("success", "Profile and addresses updated successfully.");
-  };
-
-  const forgotPassword = (email) => {
-    const exists = users.some(
-      (u) => u.email.toLowerCase() === email.toLowerCase(),
-    );
-    if (exists) {
-      return {
-        success: true,
-        message: `Password reset link dispatched to ${email}.`,
-      };
+  // Saves the signed-in shopper's name and mobile number on the server.
+  const updateProfile = async (changes) => {
+    if (!currentUser) return false;
+    try {
+      const response = await authUpdateMe(changes);
+      const saved = response.data.data;
+      setCurrentUser((prev) => ({ ...prev, ...saved }));
+      addNotification("success", "Your profile has been updated.");
+      return true;
+    } catch (error) {
+      addNotification("error", error.response?.data?.message || "Your profile couldn't be saved.");
+      return false;
     }
-    return {
-      success: false,
-      message: "No registered user matches this email address.",
-    };
   };
 
-  const updateThemeConfig = (newConfig) => {
-    setThemeConfig((prev) => {
-      const updated = { ...prev, ...newConfig };
-      localStorage.setItem("ht_theme_config", JSON.stringify(updated));
-      return updated;
-    });
-    addNotification(
-      "success",
-      "Theme & appearance config updated successfully!",
-    );
+
+  // Saves the store theme for everyone. Returns true on success.
+  const updateThemeConfig = async (newConfig) => {
+    try {
+      const response = await settingsService.saveTheme(newConfig);
+      setThemeConfig({ ...THEME_DEFAULTS, ...response.data.data });
+      addNotification("success", response.data.message);
+      return true;
+    } catch (error) {
+      addNotification("error", error.response?.data?.message || "Unable to save the store appearance.");
+      return false;
+    }
+  };
+  const resetThemeConfig = async () => {
+    try {
+      const response = await settingsService.resetTheme();
+      setThemeConfig({ ...THEME_DEFAULTS, ...response.data.data });
+      addNotification("success", response.data.message);
+      return true;
+    } catch (error) {
+      addNotification("error", error.response?.data?.message || "Unable to reset the store appearance.");
+      return false;
+    }
   };
   //-----------Refined code Starts ----------------------------------//
   // Cart Actions
@@ -602,7 +525,6 @@ export const AppProvider = ({ children }) => {
     try {
       const response = await publicCartService.getUserCart();
       if (response.status == 200) {
-        debugger;
         setGuestCart([])
         setCart([response.data.data]);
       }
@@ -610,6 +532,7 @@ export const AppProvider = ({ children }) => {
       console.log(error);
     }
   }
+  // Returns true if it was added.
   const addToCart = async (product,quantity,variant) => {
     const selectedVariant = variant || "Standard";
     //Only login user will have a cart object into the database for guest user will only store data into localstorage
@@ -625,9 +548,10 @@ export const AppProvider = ({ children }) => {
         if (response.status == 201) {
           setGuestCart([])
           setCart([response.data.data]);
+          return true;
         }
       } catch (error) {
-        console.log(error);
+        addNotification("error", error.response?.data?.message || "That couldn't be added to your cart. Please try again.");
       }
     } else {
       if (selectedVariant.qty < quantity) {
@@ -635,40 +559,28 @@ export const AppProvider = ({ children }) => {
           "error",
           `Only ${selectedVariant.qty} items available in stock.`,
         );
-        return;
+        return false;
       }
-      setGuestCart((prev) => {
-        const existingIndex = prev.findIndex(
-          (item) =>
-            item.selectedVariant.id === selectedVariant.id
-        );
-
-        if (existingIndex > -1) {
-          const item = prev[existingIndex];
-          const newQty = item.quantity + quantity;
-          if (newQty > selectedVariant.qty) {
-            addNotification(
-              "error",
-              `Maximum available stock reached (${selectedVariant.qty} items).`,
-            );
-            return prev;
-          }
-          const updated = [...prev];
-          updated[existingIndex] = { ...item,quantity: newQty };
-          addNotification(
-            "success",
-            `Updated "${product.title}" quantity to ${newQty} in cart.`,
-          );
-          return updated;
-        } else {
-          addNotification(
-            "success",
-            `Added "${product.title}" (${selectedVariant.sku}) to cart.`,
-          );
-          return [...prev,{ product,quantity,selectedVariant }];
-        }
-      });
+      const inCart = gustCart.find((item) => item.selectedVariant.id === selectedVariant.id)?.quantity ?? 0;
+      const newQty = inCart + quantity;
+      if (newQty > selectedVariant.qty) {
+        addNotification("error", `Maximum available stock reached (${selectedVariant.qty} items).`);
+        return false;
+      }
+      setGuestCart((prev) =>
+        prev.some((item) => item.selectedVariant.id === selectedVariant.id)
+          ? prev.map((item) => (item.selectedVariant.id === selectedVariant.id ? { ...item, quantity: newQty } : item))
+          : [...prev, { product, quantity, selectedVariant }],
+      );
+      addNotification(
+        "success",
+        inCart
+          ? `Updated "${product.title}" quantity to ${newQty} in cart.`
+          : `Added "${product.title}" (${selectedVariant.sku}) to cart.`,
+      );
+      return true;
     }
+    return false;
   };
   const applyCoupon = async (code) => {
     try {
@@ -690,30 +602,24 @@ export const AppProvider = ({ children }) => {
   }
 
   // Placement of Orders
+  // Places the order. Returns { orderNumber } on success, or { error, status }
+  // (409 means the cart or total changed: the page reloads its summary).
   const placeOrder = async (data) => {
     if (!currentUser) {
-      addNotification("error","Please register or login to complete orders.");
-      return null;
+      return { error: "Please sign in to place your order.",status: 401 };
     }
-    if (cart.length === 0) {
-      addNotification("error","Your shopping cart is empty.");
-      return null;
-    }
-    debugger;
     try {
       const response = await checkoutService.placeOrder(data);
-      console.log(response);
-      if (response.status == 201) {
-        debugger;
-        setCart([]);
-        console.log("Order Number : ",response.data.data)
-        setOrderNumber(response.data.data);
-        addNotification("info",response?.data?.message);
-      }
+      setCart([]);
+      setOrderNumber(response.data.data);
+      addNotification("success",response.data.message);
+      return { orderNumber: response.data.data };
     } catch (error) {
-      addNotification("error",error.response?.data?.message);
+      return {
+        error: error.response?.data?.message || "We couldn't place your order. Check your connection and try again.",
+        status: error.response?.status ?? 0,
+      };
     }
-
   };
   const getOrderData = async (orderNumber) => {
     try {
@@ -911,137 +817,149 @@ export const AppProvider = ({ children }) => {
     }
   };
   // Coupons
-  const addCoupon = (coupon) => {
-    setCoupons((prev) => [coupon,...prev]);
-    addNotification("success",`Promotion coupon ${coupon.code} created.`);
-  };
-  const toggleCoupon = (code) => {
-    setCoupons((prev) =>
-      prev.map((c) => (c.code === code ? { ...c,active: !c.active } : c)),
-    );
-    addNotification("info",`Coupon status updated.`);
-  };
-
   // Auth Operations
   const login = async (email,password) => {
     try {
       const response = await authLogin(email,password);
       if (response.status == 200) {
         const foundUser = response.data.data.user;
-        setCurrentUser(foundUser);
+        // The token goes first: setting the user starts loading their data.
         localStorage.setItem("token",response.data.data.token);
-        //setWishlist(foundUser.wishlist || []);
+        // Add anything saved while signed out to the account's wishlist.
+        const savedItems = readGuestWishlist();
+        if (savedItems.length) {
+          try {
+            await wishlistService.addToWishlist(savedItems.map((item) => item.variantId));
+            localStorage.removeItem(GUEST_WISHLIST);
+          } catch (error) {
+            if (error.response?.status === 404) localStorage.removeItem(GUEST_WISHLIST); // none are sold any more
+            else addNotification("error", error.response?.data?.message || "Your saved items couldn't be added to your wishlist.");
+          }
+        }
+        setCurrentUser(foundUser);
+        // Move anything added while signed out into the account's cart, one
+        // line at a time so one out-of-stock item doesn't block the rest.
+        let moved = 0;
+        for (const item of gustCart ?? []) {
+          const variantId = item?.selectedVariant?.id;
+          const qty = Number(item?.quantity) || 0;
+          if (!variantId || qty < 1) continue;
+          try {
+            await publicCartService.addToCart({ cartItems: [{ variantId,qty }] });
+            moved += 1;
+          } catch (error) {
+            addNotification("error",`${item?.product?.title ?? "An item"} couldn't be moved to your cart: ${error.response?.data?.message ?? "unavailable"}`);
+          }
+        }
         await getUserCart();
+        if (moved) addNotification("info",`${moved} item${moved === 1 ? "" : "s"} from before you signed in ${moved === 1 ? "was" : "were"} added to your cart.`);
         addNotification("success",`Welcome back, ${foundUser.firstName}!`);
         return { success: true };
       }
+      return { success: false, error: response.data?.message };
     } catch (error) {
       console.log(error);
+      return {
+        success: false,
+        error: error.response?.data?.message || "Login failed. Please try again.",
+      };
     }
   };
-  const createCategory = async (name,description) => {
+  // Category actions return true on success. They don't reload the list:
+  // the category page reloads it with its own filters and page.
+  const runCategoryAction = async (request, successMessage) => {
     try {
-      if (!name || name.trim() === "") {
-        addNotification("error","Category name cannot be empty");
-        return;
-      }
-      let formData = new FormData();
-      formData.append("name",name.trim());
-      formData.append("description",description.trim());
-      const response = await categoryService.createCategory(formData);
-      if (response.status == 201) {
-        addNotification(
-          "success",
-          `Category "${name.trim()}" added successfully.`,
-        );
-        loadCategories();
-        return true;
-      }
+      const response = await request();
+      addNotification("success", successMessage ?? response.data.message);
+      return true;
     } catch (error) {
       addNotification(
         "error",
-        error.response?.data?.message || "Something went wrong.",
+        error.response?.data?.errors?.[0]?.message ||
+          error.response?.data?.message ||
+          "Something went wrong.",
       );
       return false;
     }
   };
+  const createCategory = async (name,description) => {
+    if (!name || name.trim() === "") {
+      addNotification("error","Category name cannot be empty");
+      return false;
+    }
+    const formData = new FormData();
+    formData.append("name",name.trim());
+    formData.append("description",(description ?? "").trim());
+    return runCategoryAction(
+      () => categoryService.createCategory(formData),
+      `Category "${name.trim()}" added. It stays hidden from the store until you enable it.`,
+    );
+  };
 
   const updateCategory = async (catId,newName,newDescription) => {
-    if (!catId || newName.trim() === "" || newDescription.trim() === "") {
-      addNotification(
-        "error",
-        "New category name or description cannot be empty",
-      );
-      return;
+    if (!catId || !newName || newName.trim() === "") {
+      addNotification("error","Category name cannot be empty");
+      return false;
     }
-    const sanitizedData = {
-      name: newName.trim(),
-      description: newDescription.trim(),
-    };
-    const response = await updateCategoryData(catId,sanitizedData);
-    if (response.status == 200) {
-      addNotification("success",response.data.message);
-      loadCategories();
-    }
+    return runCategoryAction(() =>
+      categoryService.updateCategoryData(catId, {
+        name: newName.trim(),
+        description: (newDescription ?? "").trim(),
+      }),
+    );
   };
 
-  const deleteCategory = async (catId) => {
-    const response = await categoryService.deleteTheCategory(catId);
-    if (response.status == 200) {
-      addNotification("success",response.data.message);
-      loadCategories();
-    }
+  const deleteCategory = (catId) =>
+    runCategoryAction(() => categoryService.deleteTheCategory(catId));
+  const restoreCategory = (catId) =>
+    runCategoryAction(() => categoryService.restoreCategory(catId));
+  const toggleCategoryDisabled = (catId,status) =>
+    runCategoryAction(() => categoryService.updateCategoryStatus(catId,status));
+  // Admin order editor: errors are thrown so the editor can show them.
+  const getAdminOrder = async (orderId) => {
+    const response = await adminOrderService.getOrder(orderId);
+    return response.data.data;
   };
-  const restoreCategory = async (catId) => {
-    const response = await categoryService.restoreCategory(catId);
-    if (response.status == 200) {
-      addNotification("success",response.data.message);
-      loadCategories();
-    }
-  };
-  const toggleCategoryDisabled = async (catId,status) => {
-    const response = await categoryService.updateCategoryStatus(catId,status);
-    if (response.status == 200) {
-      addNotification("success",response.data.message);
-    }
-    loadCategories();
+  const updateAdminOrder = async (orderId, data) => {
+    const response = await adminOrderService.updateOrder(orderId, data);
+    addNotification("success", response.data?.message || "Order updated.");
+    return response.data.data;
   };
   const getOrders = async (filters) => {
     try {
       let response = null;
-      if (currentUser.role === 'ADMIN') {
-        response = await adminOrderService.getOrders(filters);
-      } else {
-         response = await orderService.getUser();
-      }  
+      if (!currentUser) {
+        return;
+      }
+      if (currentUser.role !== 'ADMIN') return;
+      response = await adminOrderService.getOrders(filters);
      if (response.status === 200) {
         setOrders(response.data.data);
       }
     } catch (error) {
-      
-    } 
+      addNotification("error", error.response?.data?.message || "Orders couldn't be loaded.");
+    }
   }
   //-----------Refined code ends ----------------------------------//
   return (
     <AppContext.Provider
       value={{
         products,
-        loadPublicProducts,
         cart,
         gustCart,
+        getUserCart,
+        getUserAddresses,
         wishlist,
         orders,
         getOrders,
-        coupons,
         currentUser,
-        users,
         notifications,
         theme,
         themeConfig,
         updateThemeConfig,
+        resetThemeConfig,
         categories,
         loadCategories,
-        disabledCategories,
         createCategory,
         updateCategory,
         deleteCategory,
@@ -1051,7 +969,6 @@ export const AppProvider = ({ children }) => {
         updateProduct,
         deleteProduct,
         restoreProduct,
-        addReview,
         addToCart,
         removeFromCart,
         updateGustCartQty,
@@ -1059,15 +976,14 @@ export const AppProvider = ({ children }) => {
         removeFromUserCart,
         clearCart,
         toggleWishlist,
+        loadWishlist,
+        removeFromWishlist,
+        moveToCart,
         placeOrder,
-        updateOrderStatus,
-        addCoupon,
-        toggleCoupon,
         login,
         register,
         logout,
         updateProfile,
-        forgotPassword,
         addNotification,
         removeNotification,
         toggleTheme,
@@ -1082,7 +998,10 @@ export const AppProvider = ({ children }) => {
         getOrderData,
         orderData,
         getProductByName,
+        getAdminOrder,
+        updateAdminOrder,
         getOrder,
+        setOrderNumber,
       }}
     >
       {children}

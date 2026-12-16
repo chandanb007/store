@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import * as dashboardService from '../services/admin/dashboardService.js';
 import { Link, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext.jsx';
 import {
@@ -11,21 +12,36 @@ import {
   Menu,
   X,
   Palette,
-  Tag
+  Tag,
+  Star,
+  TicketPercent,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 export const AdminLayout = () => {
-  const { currentUser, theme, addNotification } = useApp();
+  const { currentUser, theme, toggleTheme, addNotification, themeConfig } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [goal, setGoal] = useState(null);
+
+  // Monthly goal for the sidebar: on page change, and when Stats Overview saves a new goal.
+  useEffect(() => {
+    if (currentUser?.role !== "ADMIN") return;
+    const loadGoal = () =>
+      dashboardService.getGoal().then((r) => setGoal(r.data.data)).catch(() => setGoal(null));
+    loadGoal();
+    window.addEventListener("store:goal-updated", loadGoal);
+    return () => window.removeEventListener("store:goal-updated", loadGoal);
+  }, [location.pathname, currentUser?.role]);
 
   // Auto-route locks
   React.useEffect(() => {
     if (!currentUser || currentUser.role !== "ADMIN") {
       addNotification(
         "error",
-        "Authentication Restricted. Customer accounts cannot enter Administrative Registries.",
+        "Only admins can open the admin panel.",
       );
       navigate("/account");
     }
@@ -37,12 +53,14 @@ export const AdminLayout = () => {
     { to: '/admin/categories', label: 'Product Categories', icon: Tag },
     { to: '/admin/orders', label: 'Order Processing', icon: ShoppingBag },
     { to: '/admin/customers', label: 'Customer Logs', icon: Users },
+    { to: '/admin/reviews', label: 'Product Reviews', icon: Star },
+    { to: '/admin/coupons', label: 'Coupons', icon: TicketPercent },
     { to: '/admin/reports', label: 'Reports Hub', icon: BarChart3 },
     { to: '/admin/theme', label: 'Theme & Styling', icon: Palette }
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDFCF8] dark:bg-stone-950 flex font-sans text-[#2D2926]">
+    <div className="min-h-screen bg-[#FDFCF8] dark:bg-stone-950 flex font-sans text-[#2D2926] dark:text-stone-100">
       
       {/* 1. Left Sidebar - Desktop */}
       <aside className="hidden lg:flex flex-col w-64 bg-stone-900 border-r border-[#D4AF37]/35 text-white flex-shrink-0">
@@ -51,7 +69,7 @@ export const AdminLayout = () => {
         <div className="p-6 border-b border-[#D4AF37]/20 flex items-center gap-3 select-none">
           <svg
             viewBox="0 0 100 100"
-            className="w-10 h-10 text-gold-450 fill-none flex-shrink-0"
+            className="w-10 h-10 text-gold-400 fill-none flex-shrink-0"
           >
             <rect x="15" y="15" width="70" height="70" rx="12" stroke="currentColor" strokeWidth="2.5" className="stroke-gold-400/20" />
             <rect x="20" y="20" width="60" height="60" rx="8" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" className="stroke-gold-400/30" />
@@ -64,10 +82,10 @@ export const AdminLayout = () => {
           </svg>
           <div className="flex flex-col">
             <span className="font-serif text-sm font-bold tracking-[0.08em] text-gold-200 leading-tight">
-              HERITAGE
+              {themeConfig?.logoText || "Store"}
             </span>
             <span className="text-[8px] uppercase tracking-[0.2em] font-extrabold text-gold-400 mt-0.5 leading-none block">
-              TREASURES
+              Admin
             </span>
           </div>
         </div>
@@ -85,7 +103,7 @@ export const AdminLayout = () => {
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${
                   isActive
                     ? 'bg-gold-500 text-stone-950 font-extrabold shadow-sm'
-                    : 'text-stone-300 hover:text-white hover:bg-stone-850'
+                    : 'text-stone-300 hover:text-white hover:bg-stone-800'
                 }`}
               >
                 <Icon className={`w-4.5 h-4.5 ${isActive ? 'text-stone-950' : 'text-gold-500'}`} />
@@ -95,16 +113,28 @@ export const AdminLayout = () => {
           })}
         </nav>
 
-        {/* Monthly Goal widget */}
-        <div className="p-6">
-          <div className="rounded-xl bg-gold-100/10 p-4 border border-[#D4AF37]/25">
-            <p className="text-xs text-gold-400 uppercase font-bold tracking-wider">Monthly Goal</p>
-            <div className="mt-2 h-2 w-full rounded-full bg-white/10">
-              <div className="h-2 w-3/4 rounded-full bg-gold-500"></div>
-            </div>
-            <p className="mt-2 text-[10px] text-stone-400">75% of ₹5,00,000 target reached</p>
+        {/* Monthly Goal widget (real figures; set on Stats Overview) */}
+        {goal && (
+          <div className="p-6">
+            <Link to="/admin/dashboard" className="block rounded-xl bg-gold-100/10 p-4 border border-[#D4AF37]/25 hover:border-[#D4AF37]/50">
+              <p className="text-xs text-gold-400 uppercase font-bold tracking-wider">Monthly Goal</p>
+              {goal.target ? (
+                <>
+                  <div className="mt-2 h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-2 rounded-full bg-gold-500" style={{ width: `${Math.min(goal.progress ?? 0, 100)}%` }}></div>
+                  </div>
+                  <p className="mt-2 text-[10px] text-stone-400">
+                    {goal.progress}% of ₹{goal.target.toLocaleString("en-IN")} reached · {goal.daysLeft} days left
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-[10px] text-stone-400">
+                  ₹{goal.revenue.toLocaleString("en-IN")} sold this month. Set a goal on Stats Overview.
+                </p>
+              )}
+            </Link>
           </div>
-        </div>
+        )}
 
         {/* Support panel / Exit */}
         <div className="p-4 border-t border-[#D4AF37]/20 space-y-2 text-xs">
@@ -113,7 +143,7 @@ export const AdminLayout = () => {
             className="flex items-center gap-2 px-3 py-2 text-gold-400 font-bold hover:text-white hover:underline cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            Bazaar Front Store
+            View store
           </Link>
         </div>
       </aside>
@@ -126,7 +156,7 @@ export const AdminLayout = () => {
           
           <aside className="relative flex flex-col w-64 bg-stone-900 text-white z-10 border-r border-[#D4AF37]/30">
             <div className="p-6 border-b border-[#D4AF37]/20 flex justify-between items-center">
-              <span className="font-serif text-lg font-bold text-gold-400">REGISTRY V3</span>
+              <span className="font-serif text-lg font-bold text-gold-400">Admin</span>
               <button onClick={() => setIsMobileOpen(false)} className="text-white hover:text-gold-400">
                 <X className="w-5 h-5" />
               </button>
@@ -143,7 +173,7 @@ export const AdminLayout = () => {
                     to={link.to}
                     onClick={() => setIsMobileOpen(false)}
                     className={`flex items-center gap-3 p-3 rounded-lg transition-all ${
-                      isActive ? 'bg-gold-500 text-stone-950 font-bold' : 'hover:bg-stone-850 text-stone-300 hover:text-white'
+                      isActive ? 'bg-gold-500 text-stone-950 font-bold' : 'hover:bg-stone-800 text-stone-300 hover:text-white'
                     }`}
                   >
                     <Icon className={`w-4.5 h-4.5 ${isActive ? 'text-stone-950' : 'text-gold-500'}`} />
@@ -167,32 +197,42 @@ export const AdminLayout = () => {
       <div className="flex-grow flex flex-col min-w-0">
         
         {/* top header banner */}
-        <header className="sticky top-0 z-20 bg-white/80 dark:bg-stone-950/80 backdrop-blur-md border-b border-stone-150-75 border-stone-150 dark:border-stone-850 h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 py-3 w-full">
+        <header className="sticky top-0 z-20 bg-white/80 dark:bg-stone-950/80 backdrop-blur-md border-b border-stone-100 dark:border-stone-800 h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 py-3 w-full">
           <div className="flex items-center gap-3 w-full">
             {/* Mobile menu trigger */}
             <button
               onClick={() => setIsMobileOpen(true)}
-              className="lg:hidden p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-900 text-stone-605"
+              className="lg:hidden p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-900 text-stone-600"
             >
-              <Menu className="w-5.5 h-5.5 text-stone-950 dark:text-stone-105" />
+              <Menu className="w-5.5 h-5.5 text-stone-950 dark:text-stone-100" />
             </button>
             
             <div className="flex items-center gap-2 text-xs sm:text-xs font-semibold text-stone-500 dark:text-gold-200">
-              <span className="opacity-50">Admin Panel</span>
-              <span className="opacity-50">/</span>
+              <span className="hidden sm:inline opacity-50">Admin Panel</span>
+              <span className="hidden sm:inline opacity-50">/</span>
               <span className="font-bold flex items-center gap-1.5 dark:text-stone-200 uppercase tracking-wider text-xs">
-                Registry Overview
+                {sidebarLinks.find((link) => location.pathname.startsWith(link.to))?.label ?? "Admin"}
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-4 text-xs font-bold">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="p-1.5 rounded-full text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-900 transition-colors cursor-pointer"
+              title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            >
+              {theme === "dark" ? <Sun className="w-4.5 h-4.5 text-gold-400" /> : <Moon className="w-4.5 h-4.5" />}
+            </button>
             {/* Store Portal link */}
             <Link
               to="/shop"
               className="px-3.5 py-1.5 border border-[#D4AF37]/35 rounded-lg text-[#2D2926] hover:bg-gold-500 hover:text-stone-950 dark:text-stone-300 transition-all font-bold uppercase tracking-wider whitespace-nowrap block"
             >
-              Examine Store Front →
+              <span className="sm:hidden">Store →</span>
+              <span className="hidden sm:inline">Examine Store Front →</span>
             </Link>
           </div>
         </header>

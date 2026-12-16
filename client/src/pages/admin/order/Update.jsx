@@ -1,4 +1,5 @@
 import React,{ useEffect,useMemo,useState } from "react";
+import { photo } from "../../../utils/photo.js";
 import {
     ArrowLeft,
     Check,
@@ -27,6 +28,7 @@ import {
     Minus,
     Sparkles
 } from "lucide-react";
+import { InvoiceButton } from "../../../components/InvoiceButton.jsx";
 
 /*
 |--------------------------------------------------------------------------
@@ -46,9 +48,10 @@ import {
 |--------------------------------------------------------------------------
 */
 
+// Must match the OrderStatus and PaymentStatus enums in schema.prisma.
 const ORDER_STATUSES = [
     "PENDING",
-    "CONFIRMED",
+    "PAID",
     "PROCESSING",
     "SHIPPED",
     "DELIVERED",
@@ -57,7 +60,7 @@ const ORDER_STATUSES = [
 
 const PAYMENT_STATUSES = [
     "PENDING",
-    "PAID",
+    "SUCCESS",
     "FAILED",
     "REFUNDED",
 ];
@@ -100,7 +103,7 @@ const getStatusClasses = (status) => {
         case "PROCESSING":
             return "bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400";
 
-        case "CONFIRMED":
+        case "PAID":
             return "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400";
 
         case "CANCELLED":
@@ -111,9 +114,9 @@ const getStatusClasses = (status) => {
     }
 };
 
-const getPaymentStatusClasses = (status) => {
+export const getPaymentStatusClasses = (status) => {
     switch (status) {
-        case "PAID":
+        case "SUCCESS":
             return "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400";
 
         case "FAILED":
@@ -127,7 +130,7 @@ const getPaymentStatusClasses = (status) => {
     }
 };
 
-const formatStatus = (status = "") => {
+export const formatStatus = (status = "") => {
     return status
         .replaceAll("_"," ")
         .toLowerCase()
@@ -223,7 +226,7 @@ const Textarea = (props) => {
     );
 };
 
-const StatusBadge = ({ status }) => {
+export const StatusBadge = ({ status }) => {
     return (
         <span
             className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${getStatusClasses(
@@ -423,523 +426,248 @@ const AddressBlock = ({ title,address }) => {
 | Main component
 |-------------------------------------------------------------------------- */
 
+// Items, discount and shipping can change only before the order ships
+// (the server enforces the same rule).
+const EDITABLE_STATUSES = ["PENDING","PAID","PROCESSING"];
+const FINAL_STATUSES = ["DELIVERED","CANCELLED"];
+const STATUS_STEP = { PENDING: 0,PAID: 1,PROCESSING: 2,SHIPPED: 3,DELIVERED: 4 };
+
+const toFormItem = (item) => ({
+    key: `item-${item.id}`,
+    id: item.id,
+    variantId: item.variantId,
+    productTitle: item.productTitle,
+    variantSku: item.variantSku,
+    qty: item.qty,
+    unitPrice: item.unitPrice,
+    image: item.variant?.productMedia?.[0]?.media?.url || "",
+    attributes: (item.variant?.variantValues || []).map(
+        (v) => `${v.value?.variantType?.name}: ${v.value?.value}`,
+    ),
+    stock: item.variant?.qty,
+});
+
+const formFromOrder = (order) => ({
+    status: order.status,
+    paymentStatus: order.payment?.paymentStatus || "PENDING",
+    discount: order.discount ?? 0,
+    shippingCharge: order.shippingCharge ?? 0,
+    remark: "",
+    items: (order.items || []).map(toFormItem),
+});
+
+// What the server needs to know about the item lines, for comparing too.
+const itemsPayload = (items) =>
+    items.map((item) =>
+        item.id
+            ? { id: item.id,qty: Number(item.qty),unitPrice: Number(item.unitPrice) }
+            : { variantId: item.variantId,qty: Number(item.qty) },
+    );
+
 const Update = ({
     orderId,
     onClose,
     onSaved,
-    onDeleted,
     fetchOrder,
     updateOrder,
-    deleteOrder,
     getProductByName,
 }) => {
     const [order,setOrder] = useState(null);
-
+    const [form,setForm] = useState(null);
     const [loading,setLoading] = useState(true);
     const [saving,setSaving] = useState(false);
-    const [deleting,setDeleting] = useState(false);
-
     const [error,setError] = useState("");
-
-    const [confirmDelete,setConfirmDelete] = useState(false);
     const [confirmCancel,setConfirmCancel] = useState(false);
-    const [shippingAddress,setShippingAddress] = useState(false);
 
-    const [form,setForm] = useState({
-        status: "PENDING",
-        paymentStatus: "PENDING",
-        paymentMethod: "COD",
-        discount: 0,
-        shippingCharge: 0,
-        tax: 0,
-        notes: "",
-        customerNotes: "",
-        items: [],
-    });
-    const [productSuggestions,setProductSuggestions] = useState([]);
-    const [productSearching,setProductSearching] = useState(false);
-    const [productSearchOpen,setProductSearchOpen] = useState(false);
-    const handleProductSearch = async (value,index,item) => {
-           setForm((prev) => ({
-                ...prev,
-                items: prev.items.map((currentItem) =>
-                    currentItem.id === item.id
-                        ? {
-                            ...currentItem,
-                            productTitle: value,
-                            productId: null,
-                            variantId: null,
-                        }
-                        : currentItem
-                ),
-            }));
-
-            if (value.trim().length < 2) {
-                setProductSuggestions([]);
-                setProductSearchOpen(false);
-                return;
-            }
-
-            try {
-                setProductSearching(true);
-                setProductSearchOpen(true);
-
-                const results = await getProductByName(value);
-                debugger;
-                setProductSuggestions(results.products || []);
-            } catch (error) {
-                console.error("Product search failed:",error);
-                setProductSuggestions([]);
-            } finally {
-                setProductSearching(false);
-            }
-    }
-
-    const ProductAutocomplete = ({
-        value,
-        products = [],
-        onSelect,
-    }) => {
-        const [query,setQuery] = React.useState(value || "");
-        const [open,setOpen] = React.useState(false);
-
-        const filteredProducts = React.useMemo(() => {
-            const search = query.trim().toLowerCase();
-
-            if (!search) {
-                return products.slice(0,10);
-            }
-
-            return products
-                .filter((product) => {
-                    const productName = product.title || product.name || "";
-
-                    const productMatch = productName
-                        .toLowerCase()
-                        .includes(search);
-
-                    const variantMatch = (product.variants || []).some((variant) =>
-                        getVariantLabel(variant)
-                            .toLowerCase()
-                            .includes(search)
-                    );
-
-                    return productMatch || variantMatch;
-                })
-                .slice(0,10);
-        },[products,query]);
-
-        const getVariantLabel = (variant) => {
-            if (variant.title) {
-                return variant.title;
-            }
-
-            if (variant.name) {
-                return variant.name;
-            }
-
-            if (variant.values) {
-                return variant.values
-                    .map((value) => value.value || value.name)
-                    .filter(Boolean)
-                    .join(" / ");
-            }
-
-            return "";
-        };
-
-        const handleSelect = (product,variant = null) => {
-            const productTitle = product.title || product.name || "";
-
-            setQuery(
-                variant
-                    ? `${productTitle} — ${getVariantLabel(variant)}`
-                    : productTitle
-            );
-
-            setOpen(false);
-
-            onSelect({
-                product,
-                variant,
-            });
-        };
-
-        return (
-            <div className="relative">
-                <input
-                    type="text"
-                    value={query}
-                    placeholder="Search product or variant..."
-                    onChange={(e) => {
-                        setQuery(e.target.value);
-                        setOpen(true);
-                    }}
-                    onFocus={() => setOpen(true)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm text-stone-900 dark:text-stone-100 outline-none focus:ring-2 focus:ring-stone-400/20 focus:border-stone-400"
-                />
-
-                {open && filteredProducts.length > 0 && (
-                    <>
-                        <div
-                            className="fixed inset-0 z-10"
-                            onClick={() => setOpen(false)}
-                        />
-
-                        <div className="absolute left-0 right-0 top-full mt-2 z-20 overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 shadow-xl shadow-black/10">
-                            <div className="max-h-80 overflow-y-auto p-1.5">
-                                {filteredProducts.map((product) => {
-                                    const productName =
-                                        product.title || product.name || "";
-
-                                    const variants = product.variants || [];
-
-                                    return (
-                                        <div
-                                            key={product.id}
-                                            className="mb-1 last:mb-0"
-                                        >
-                                            {/* Parent Product */}
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    handleSelect(product)
-                                                }
-                                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-stone-50 dark:hover:bg-stone-900 transition-colors"
-                                            >
-                                                <div className="w-9 h-9 shrink-0 rounded-lg bg-stone-100 dark:bg-stone-800 flex items-center justify-center">
-                                                    <Package
-                                                        size={17}
-                                                        className="text-stone-500"
-                                                    />
-                                                </div>
-
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="text-sm font-semibold text-stone-900 dark:text-stone-100 truncate">
-                                                        {productName}
-                                                    </div>
-
-                                                    <div className="text-[11px] text-stone-500 dark:text-stone-400">
-                                                        Product
-                                                        {variants.length > 0 &&
-                                                            ` • ${variants.length} variants`}
-                                                    </div>
-                                                </div>
-
-                                                {variants.length === 0 && (
-                                                    <span className="text-[10px] px-2 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-500">
-                                                        No variants
-                                                    </span>
-                                                )}
-                                            </button>
-
-                                            {/* Variants */}
-                                            {variants.length > 0 && (
-                                                <div className="ml-5 pl-5 border-l border-stone-200 dark:border-stone-800">
-                                                    {variants.map((variant) => {
-                                                        const variantLabel =
-                                                            getVariantLabel(
-                                                                variant
-                                                            );
-
-                                                        return (
-                                                            <button
-                                                                key={variant.id}
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    handleSelect(
-                                                                        product,
-                                                                        variant
-                                                                    )
-                                                                }
-                                                                className="relative w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left hover:bg-amber-50 dark:hover:bg-stone-900 transition-colors group"
-                                                            >
-                                                                {/* Tree connector */}
-                                                                <span className="absolute -left-5 top-1/2 w-4 border-t border-stone-200 dark:border-stone-800" />
-
-                                                                <div className="w-7 h-7 shrink-0 rounded-md bg-amber-50 dark:bg-stone-800 flex items-center justify-center">
-                                                                    <Sparkles
-                                                                        size={13}
-                                                                        className="text-amber-600 dark:text-amber-400"
-                                                                    />
-                                                                </div>
-
-                                                                <div className="min-w-0 flex-1">
-                                                                    <div className="text-xs font-medium text-stone-800 dark:text-stone-200 truncate">
-                                                                        {variantLabel ||
-                                                                            "Variant"}
-                                                                    </div>
-
-                                                                    <div className="text-[10px] text-stone-400">
-                                                                        Variant
-                                                                    </div>
-                                                                </div>
-
-                                                                {variant.price !=
-                                                                    null && (
-                                                                        <span className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-                                                                            ₹
-                                                                            {Number(
-                                                                                variant.price
-                                                                            ).toLocaleString(
-                                                                                "en-IN"
-                                                                            )}
-                                                                        </span>
-                                                                    )}
-                                                            </button>
-                                                        );
-                                                    })}
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-
-                            <div className="px-3 py-2 border-t border-stone-100 dark:border-stone-800 text-[10px] text-stone-400">
-                                Select a product or choose a specific variant
-                            </div>
-                        </div>
-                    </>
-                )}
-            </div>
-        );
-    };
-    /* ------------------------------------------------------------------------
-    | Load order
-    |------------------------------------------------------------------------ */
+    // Product search for a new line
+    const [searchKey,setSearchKey] = useState(null);
+    const [searchText,setSearchText] = useState("");
+    const [searchResults,setSearchResults] = useState([]);
+    const [searching,setSearching] = useState(false);
 
     const loadOrder = async () => {
         try {
             setLoading(true);
             setError("");
-
             const data = await fetchOrder(orderId);
-
-            if (!data) {
-                throw new Error("Order not found.");
-            }
-
             setOrder(data);
-            setShippingAddress({
-                name: data.fullName,
-                addressLine1 : data.addressLine1,
-                addressLine2 : data.addressLine2,
-                city: data.city,
-                state: data.state,
-                postalCode: data.postalCode,
-                country: data.country,
-            })    
-            setForm({
-                status: data.status || "PENDING",
-                paymentStatus: data.payment?.paymentStatus || data.payment?.status || "PENDING",
-                paymentMethod: data.payment?.paymentMethod || "COD",
-                discount: Number(data.discount || 0),
-                shippingCharge: Number(data.shippingCharge || 0),
-                tax: Number(data.tax || 0),
-                notes: data.notes || "",
-                customerNotes: data.customerNotes || "",
-                items: (data.items || []).map((item) => ({
-                    ...item,
-                    id : item.variantId,
-                    quantity: Number(item.quantity || 1),
-                    unitPrice: Number(
-                        item.unitPrice ?? item.price ?? item.product?.price ?? 0
-                    ),
-                })),
-            });
+            setForm(formFromOrder(data));
         } catch (err) {
-            console.error(err);
-            setError(err.message || "Unable to load order.");
+            setError(err.response?.data?.message || err.message || "Unable to load order.");
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
-        if (orderId) {
-            loadOrder();
-        }
+        if (orderId) loadOrder();
     },[orderId]);
+
+    const canEditItems = order ? EDITABLE_STATUSES.includes(order.status) : false;
+    const isFinal = order ? FINAL_STATUSES.includes(order.status) : true;
+    const isPaid = order?.payment?.paymentStatus === "SUCCESS";
+
+    /* ------------------------------------------------------------------------
+    | Totals (same formula as the server)
+    |------------------------------------------------------------------------ */
+
+    const subtotal = useMemo(
+        () =>
+            (form?.items || []).reduce(
+                (total,item) => total + Number(item.unitPrice || 0) * Number(item.qty || 0),
+                0,
+            ),
+        [form?.items],
+    );
+    const discount = Math.min(Number(form?.discount || 0),subtotal);
+    const shippingCharge = Number(form?.shippingCharge || 0);
+
+    const itemsChanged =
+        order && form
+            ? JSON.stringify(itemsPayload(form.items)) !==
+              JSON.stringify(itemsPayload(formFromOrder(order).items))
+            : false;
+    const chargesChanged =
+        order && form
+            ? Number(form.discount) !== order.discount ||
+              Number(form.shippingCharge) !== order.shippingCharge
+            : false;
+    // Like the server: stored totals stay until an item or charge changes
+    // (some orders differ by a rupee of rounding from checkout).
+    const totalsChanged = itemsChanged || chargesChanged;
+    const shownSubtotal = totalsChanged || !order ? subtotal : order.subtotal;
+    const grandTotal = totalsChanged || !order ? subtotal - discount + shippingCharge : order.grandTotal;
+
+    const isDirty =
+        order && form
+            ? form.status !== order.status ||
+              form.paymentStatus !== (order.payment?.paymentStatus || "PENDING") ||
+              form.remark.trim() !== "" ||
+              itemsChanged ||
+              chargesChanged
+            : false;
 
     /* ------------------------------------------------------------------------
     | Form helpers
     |------------------------------------------------------------------------ */
 
-    const updateField = (field,value) => {
+    const updateField = (field,value) =>
+        setForm((prev) => ({ ...prev,[field]: value }));
+
+    const updateItem = (key,changes) =>
         setForm((prev) => ({
             ...prev,
-            [field]: value,
+            items: prev.items.map((item) => (item.key === key ? { ...item,...changes } : item)),
         }));
+
+    const removeItem = (key) =>
+        setForm((prev) => ({
+            ...prev,
+            items: prev.items.filter((item) => item.key !== key),
+        }));
+
+    const addItem = () => {
+        const key = `new-${Date.now()}`;
+        setForm((prev) => ({
+            ...prev,
+            items: [
+                ...prev.items,
+                { key,id: null,variantId: null,productTitle: "",variantSku: "",qty: 1,unitPrice: 0,attributes: [],image: "" },
+            ],
+        }));
+        setSearchKey(key);
+        setSearchText("");
+        setSearchResults([]);
     };
 
-    const updateItem = (index,field,value) => {
-        setForm((prev) => ({
-            ...prev,
-            items: prev.items.map((item,itemIndex) =>
-                itemIndex === index
-                    ? {
-                        ...item,
-                        [field]:
-                            field === "quantity" || field === "unitPrice"
-                                ? Number(value)
-                                : value,
-                    }
-                    : item
+    const searchProducts = async (text) => {
+        setSearchText(text);
+        if (text.trim().length < 2) {
+            setSearchResults([]);
+            return;
+        }
+        try {
+            setSearching(true);
+            const results = await getProductByName(text.trim());
+            setSearchResults(results?.products || []);
+        } finally {
+            setSearching(false);
+        }
+    };
+
+    const pickVariant = (key,product,variant) => {
+        if (form.items.some((item) => item.variantId === variant.id && item.key !== key)) {
+            setError(`${variant.sku} is already in this order: change its quantity instead.`);
+            return;
+        }
+        const image =
+            variant.productMedia?.[0]?.media?.url || product.productMedia?.[0]?.media?.url || "";
+        updateItem(key,{
+            variantId: variant.id,
+            productTitle: product.title,
+            variantSku: variant.sku,
+            unitPrice: variant.discountedPrice ?? variant.price,
+            attributes: (variant.variantValues || []).map(
+                (v) => `${v.value?.variantType?.name}: ${v.value?.value}`,
             ),
-        }));
-    };
-
-    const removeItem = (index) => {
-        setForm((prev) => ({
-            ...prev,
-            items: prev.items.filter((_,itemIndex) => itemIndex !== index),
-        }));
-    };
-
-    const changeQuantity = (index,amount) => {
-        setForm((prev) => ({
-            ...prev,
-            items: prev.items.map((item,itemIndex) => {
-                if (itemIndex !== index) return item;
-
-                return {
-                    ...item,
-                    qty: Math.max(1,Number(item.qty || 1) + amount),
-                };
-            }),
-        }));
+            image,
+            stock: variant.qty,
+        });
+        setSearchKey(null);
+        setSearchResults([]);
     };
 
     /* ------------------------------------------------------------------------
-    | Calculations
+    | Save / cancel
     |------------------------------------------------------------------------ */
 
-    const subtotal = useMemo(() => {
-        return form.items.reduce((total,item) => {
-            return (
-                total +
-                Number(item.unitPrice || 0) * Number(item.quantity || 0)
-            );
-        },0);
-    },[form.items]);
-
-    const discount = Number(form.discount || 0);
-    const shippingCharge = Number(form.shippingCharge || 0);
-    const tax = Number(form.tax || 0);
-
-    const taxableAmount = Math.max(0,subtotal - discount);
-
-    const grandTotal = Math.max(
-        0,
-        taxableAmount + shippingCharge + tax
-    );
-
-    /* ------------------------------------------------------------------------
-    | Save
-    |------------------------------------------------------------------------ */
+    const save = async (payload) => {
+        try {
+            setSaving(true);
+            setError("");
+            const updated = await updateOrder(orderId,payload);
+            setOrder(updated);
+            setForm(formFromOrder(updated));
+            onSaved?.(updated);
+            return true;
+        } catch (err) {
+            setError(err.response?.data?.message || err.message || "Unable to save order.");
+            return false;
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const handleSave = async () => {
-        try {
-            setSaving(true);
-
-            const payload = {
-                status: form.status,
-
-                payment: {
-                    paymentStatus: form.paymentStatus,
-                    paymentMethod: form.paymentMethod,
-                },
-
-                items: form.items.map((item) => ({
-                    id: item.id,
-                    productId: item.productId,
-                    variantId: item.variantId,
-                    quantity: Number(item.quantity),
-                    unitPrice: Number(item.unitPrice),
-                })),
-
-                discount,
-                shippingCharge,
-                tax,
-
-                subtotal,
-                grandTotal,
-
-                notes: form.notes,
-                customerNotes: form.customerNotes,
-            };
-
-            const updatedOrder = await updateOrder(orderId,payload);
-
-            setOrder(updatedOrder);
-
-            if (onSaved) {
-                onSaved(updatedOrder);
-            }
-        } catch (err) {
-            console.error(err);
-            setError(err.message || "Unable to save order.");
-        } finally {
-            setSaving(false);
+        if (form.items.some((item) => !item.id && !item.variantId)) {
+            setError("Choose a product variant for each new item, or remove the empty line.");
+            return;
         }
+        const payload = { remark: form.remark };
+        if (form.status !== order.status) payload.status = form.status;
+        if (form.paymentStatus !== (order.payment?.paymentStatus || "PENDING")) {
+            payload.paymentStatus = form.paymentStatus;
+        }
+        // Only send items and charges when they changed: after shipping
+        // the server refuses them even if they are the same.
+        if (canEditItems && itemsChanged) payload.items = itemsPayload(form.items);
+        if (canEditItems && chargesChanged) {
+            payload.discount = Number(form.discount);
+            payload.shippingCharge = Number(form.shippingCharge);
+        }
+        await save(payload);
     };
-
-    /* ------------------------------------------------------------------------
-    | Cancel order
-    |------------------------------------------------------------------------ */
 
     const handleCancelOrder = async () => {
-        try {
-            setSaving(true);
-
-            const payload = {
-                status: "CANCELLED",
-            };
-
-            const updatedOrder = await updateOrder(orderId,payload);
-
-            setOrder(updatedOrder);
-
-            setForm((prev) => ({
-                ...prev,
-                status: "CANCELLED",
-            }));
-
-            setConfirmCancel(false);
-
-            if (onSaved) {
-                onSaved(updatedOrder);
-            }
-        } catch (err) {
-            console.error(err);
-            setError(err.message || "Unable to cancel order.");
-        } finally {
-            setSaving(false);
-        }
+        const done = await save({ status: "CANCELLED",remark: form.remark });
+        if (done) setConfirmCancel(false);
     };
 
-    /* ------------------------------------------------------------------------
-    | Delete order
-    |------------------------------------------------------------------------ */
-
-    const handleDelete = async () => {
-        try {
-            setDeleting(true);
-
-            await deleteOrder(orderId);
-
-            setConfirmDelete(false);
-
-            if (onDeleted) {
-                onDeleted();
-            }
-        } catch (err) {
-            console.error(err);
-            setError(err.message || "Unable to delete order.");
-        } finally {
-            setDeleting(false);
+    const handleClose = () => {
+        if (isDirty && !window.confirm("Discard your unsaved changes to this order?")) {
+            return;
         }
+        onClose?.();
     };
 
     /* ------------------------------------------------------------------------
@@ -950,13 +678,42 @@ const Update = ({
         return <OrderEditSkeleton />;
     }
 
-    if (error && !order) {
-        return <ErrorState message={error} onRetry={loadOrder} />;
+    if (!order) {
+        return (
+            <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+                <div className="bg-white dark:bg-stone-950 rounded-2xl p-6 max-w-md w-full text-center">
+                    <p className="text-sm text-red-600">{error || "Order not found."}</p>
+                    <div className="mt-4 flex justify-center gap-2">
+                        <button type="button" onClick={loadOrder} className="px-4 py-2 rounded-xl bg-stone-900 text-white text-sm">
+                            Try again
+                        </button>
+                        <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-stone-200 text-sm">
+                            Close
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
     }
 
-    if (!order) {
-        return <ErrorState message="Order not found." onRetry={loadOrder} />;
-    }
+    // Statuses the order can move to from here (cancel has its own button).
+    const statusOptions = ORDER_STATUSES.filter(
+        (status) =>
+            status === order.status ||
+            (status !== "CANCELLED" && STATUS_STEP[status] > STATUS_STEP[order.status]),
+    );
+    const shippingAddress = {
+        name: order.fullName,
+        addressLine1: order.addressLine1,
+        addressLine2: order.addressLine2,
+        city: order.city,
+        state: order.state,
+        postalCode: order.postalCode,
+        country: order.country,
+        mobile: order.phone,
+    };
+    const customerName =
+        [order.user?.firstName,order.user?.lastName].filter(Boolean).join(" ") || order.fullName;
 
     /* ------------------------------------------------------------------------
     | Render
@@ -964,871 +721,317 @@ const Update = ({
 
     return (
         <>
-            <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-                <div className="w-full max-w-[1500px] max-h-[95vh] overflow-y-auto bg-white dark:bg-stone-950 rounded-2xl">
-                    <div className="p-6 border-b border-stone-150 dark:border-stone-850 bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-101">
-                        <h2 className="font-serif text-lg font-bold flex items-center gap-2">
+            <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={handleClose}>
+                <div
+                    className="w-full max-w-[1500px] max-h-[95vh] overflow-y-auto bg-white dark:bg-stone-950 rounded-2xl"
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <div className="sticky top-0 z-20 p-5 border-b border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex items-center justify-between gap-4">
+                        <h2 className="font-serif text-lg font-bold flex items-center gap-3">
                             <Sparkles className="w-5 h-5 text-gold-600" />
-                            Update
-                         </h2>
-                    </div>
-            {/* ------------------------------------------------------------------
-      | Error notification
-      |------------------------------------------------------------------ */}
-
-            {error && (
-                <div className="max-w-[1500px] mx-auto px-4 lg:px-6 pt-4">
-                    <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 text-red-700 dark:text-red-400 text-sm">
-                        <AlertCircle size={17} />
-
-                        <span className="flex-1">{error}</span>
-
-                        <button
-                            type="button"
-                            onClick={() => setError("")}
-                        >
-                            <X size={16} />
+                            Order #{order.orderNumber}
+                            <StatusBadge status={order.status} />
+                        </h2>
+                        <button type="button" onClick={handleClose} title="Close" className="p-2 rounded-full hover:bg-stone-200 dark:hover:bg-stone-800">
+                            <X size={18} />
                         </button>
                     </div>
-                </div>
-            )}
 
-            <main className="flex-1 overflow-y-auto min-h-0">
-                <div className="max-w-[1500px] mx-auto p-4 lg:p-6">
-                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
-                        {/* ==============================================================
-          | LEFT COLUMN
-          |============================================================== */}
+                    {error && (
+                        <div className="px-4 lg:px-6 pt-4">
+                            <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 text-red-700 dark:text-red-400 text-sm">
+                                <AlertCircle size={17} />
+                                <span className="flex-1">{error}</span>
+                                <button type="button" onClick={() => setError("")}>
+                                    <X size={16} />
+                                </button>
+                            </div>
+                        </div>
+                    )}
 
-                        <div className="xl:col-span-2 space-y-5">
-                            {/* ----------------------------------------------------------
-            | Order status / payment
-            |---------------------------------------------------------- */}
+                    {isFinal && (
+                        <div className="px-4 lg:px-6 pt-4">
+                            <div className="px-4 py-3 rounded-xl bg-stone-100 dark:bg-stone-900 text-sm text-stone-600 dark:text-stone-300">
+                                This order is {formatStatus(order.status).toLowerCase()}, so it can no longer be changed.
+                            </div>
+                        </div>
+                    )}
 
-                            {/* <Card title="Order & Payment" icon={Package}>
-                                <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
-                                    <Field label="Order Status">
-                                        <Select
-                                            value={form.status}
-                                            onChange={(e) =>
-                                                updateField("status",e.target.value)
-                                            }
-                                        >
-                                            {ORDER_STATUSES.map((status) => (
-                                                <option key={status} value={status}>
-                                                    {formatStatus(status)}
-                                                </option>
-                                            ))}
-                                        </Select>
-                                    </Field>
-
-                                    <Field label="Payment Method">
-                                        <Select
-                                            value={form.paymentMethod}
-                                            onChange={(e) =>
-                                                updateField("paymentMethod",e.target.value)
-                                            }
-                                        >
-                                            {PAYMENT_METHODS.map((method) => (
-                                                <option key={method} value={method}>
-                                                    {formatStatus(method)}
-                                                </option>
-                                            ))}
-                                        </Select>
-                                    </Field>
-
-                                    <Field label="Payment Status">
-                                        <Select
-                                            value={form.paymentStatus}
-                                            onChange={(e) =>
-                                                updateField("paymentStatus",e.target.value)
-                                            }
-                                        >
-                                            {PAYMENT_STATUSES.map((status) => (
-                                                <option key={status} value={status}>
-                                                    {formatStatus(status)}
-                                                </option>
-                                            ))}
-                                        </Select>
-                                    </Field>
-
-                                    <div className="flex items-end">
-                                        <div className="w-full p-3 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800">
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-xs text-stone-500">
-                                                    Current payment
-                                                </span>
-
-                                                <span
-                                                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${getPaymentStatusClasses(
-                                                        form.paymentStatus
-                                                    )}`}
-                                                >
-                                                    {formatStatus(form.paymentStatus)}
-                                                </span>
-                                            </div>
-
-                                            <div className="mt-2 flex items-center gap-2 text-sm font-medium">
-                                                <CreditCard size={15} className="text-stone-400" />
-                                                {formatStatus(form.paymentMethod)}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </Card> */}
-
-                            {/* ----------------------------------------------------------
-            | Customer
-            |---------------------------------------------------------- */}
-
-                            <Card title="Customer Information" icon={User}>
-                                <div className="p-5">
-                                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div className="p-4 lg:p-6">
+                        <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
+                            {/* LEFT COLUMN */}
+                            <div className="xl:col-span-2 space-y-5">
+                                <Card title="Customer Information" icon={User}>
+                                    <div className="p-5 flex flex-col sm:flex-row sm:items-center gap-4">
                                         <div className="w-12 h-12 rounded-full bg-stone-100 dark:bg-stone-800 flex items-center justify-center shrink-0">
-                                            <User
-                                                size={21}
-                                                className="text-stone-500 dark:text-stone-400"
-                                            />
+                                            <User size={21} className="text-stone-500 dark:text-stone-400" />
                                         </div>
-
                                         <div className="min-w-0 flex-1">
-                                            <h3 className="font-semibold text-stone-900 dark:text-stone-100">
-                                                {order.user?.name ||
-                                                    order.fullName ||
-                                                            "Guest Customer"}
-                                                        {(order.user?.role && (
-                                                            <span className="text-xs text-green-950"><i>
-                                                                {" "}{order.user?.role}
-                                                            </i></span>
-                                                        ))}
-                                                    </h3>
-                                                    
-
+                                            <h3 className="font-semibold text-stone-900 dark:text-stone-100">{customerName}</h3>
                                             <div className="flex flex-col sm:flex-row gap-1 sm:gap-4 mt-1 text-xs text-stone-500 dark:text-stone-400">
-                                                {(order.user?.email ||
-                                                    order.customer?.email) && (
-                                                        <span>
-                                                            {order.user?.email || order.customer?.email}
-                                                        </span>
-                                                    )}
-
-                                                {(order.user?.mobile ||
-                                                    order.customer?.mobile) && (
-                                                        <span>
-                                                            {order.user?.mobile ||
-                                                                order.customer?.mobile}
-                                                        </span>
-                                                            )}
-                                            
+                                                {order.user?.email && <span>{order.user.email}</span>}
+                                                {(order.user?.mobile || order.phone) && <span>{order.user?.mobile || order.phone}</span>}
                                             </div>
                                         </div>
-
-                                        {order.user?.id && (
-                                            <span className="text-xs text-stone-400">
-                                                ID: {order.user.id}
-                                            </span>
-                                        )}
+                                        {order.user?.id && <span className="text-xs text-stone-400">Customer ID: {order.user.id}</span>}
                                     </div>
-                                </div>
-                            </Card>
+                                </Card>
 
-                            {/* ----------------------------------------------------------
-            | Addresses
-            |---------------------------------------------------------- */}
+                                <Card title="Shipping Address" icon={MapPin}>
+                                    <div className="p-5">
+                                        <AddressBlock title="Deliver to" address={shippingAddress} />
+                                    </div>
+                                </Card>
 
-                            <Card title="Billing & Shipping Address" icon={MapPin}>
-                                <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <AddressBlock
-                                        title="Shipping Address"
-                                        address={
-                                            shippingAddress
-                                        }
-                                    />
-                                    <AddressBlock
-                                        title="Billing Address"
-                                        address={
-                                            shippingAddress //TODO: implement billing address on checkout page.
-                                        }
-                                    />
-                                </div>
-                            </Card>
-
-                            {/* ----------------------------------------------------------
-            | Order Items
-            |---------------------------------------------------------- */}
-
-                            <Card title="Order Items" icon={ShoppingBag}>
-                                <div className="p-3 sm:p-5">
-                                    {form.items.length === 0 ? (
-                                        <div className="py-12 text-center">
-                                            <ShoppingBag
-                                                size={30}
-                                                className="mx-auto text-stone-300 dark:text-stone-700"
-                                            />
-
-                                            <p className="mt-3 text-sm text-stone-500">
-                                                No items in this order.
+                                <Card title={`Order Items (${form.items.length})`} icon={ShoppingBag}>
+                                    <div className="p-3 sm:p-5 space-y-3">
+                                        {!canEditItems && !isFinal && (
+                                            <p className="text-xs text-stone-500">
+                                                Items and charges can't be changed after the order has shipped.
                                             </p>
-                                        </div>
-                                    ) : (
-                                        <div className="space-y-3">
-                                                        {form.items.map((item,index) => {
-                                                            const image = item?.variant?.productMedia[0]?.media.url ? item?.variant?.productMedia[0]?.media.url : "";
-                                            const lineTotal =
-                                                    Number(item.unitPrice || 0) *
-                                                    Number(item.qty || 0);
+                                        )}
+                                        {canEditItems && isPaid && (
+                                            <p className="text-xs text-amber-700 dark:text-amber-400">
+                                                This order is paid, so changes that alter its total will be refused.
+                                            </p>
+                                        )}
+                                        {form.items.map((item) => (
+                                            <div
+                                                key={item.key}
+                                                className="p-3 sm:p-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-950/50"
+                                            >
+                                                <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr_auto] gap-4 items-center">
+                                                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800 flex items-center justify-center">
+                                                        {item.image ? (
+                                                            <img src={photo(item.image, 240)} alt={item.productTitle} className="w-full h-full object-cover" />
+                                                        ) : (
+                                                            <Package size={22} className="text-stone-300 dark:text-stone-600" />
+                                                        )}
+                                                    </div>
 
-                                                const variantValues =
-                                                    item.variant?.variantValues ||
-                                                    item.variant?.values ||
-                                                    [];
-
-                                                return (
-                                                    <div
-                                                        key={item.id || index}
-                                                        className="p-3 sm:p-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-950/50"
-                                                    >
-                                                        <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr_auto] gap-4 items-center">
-                                                            {/* Image */}
-                                                            <div className="w-20 h-20 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-800 flex items-center justify-center">
-                                                                {image ? (
-                                                                    <img
-                                                                        src={image}
-                                                                        alt={
-                                                                            item.productTitle ||
-                                                                            item.title ||
-                                                                            "Product"
-                                                                        }
-                                                                        className="w-full h-full object-cover"
-                                                                    />
-                                                                ) : (
-                                                                    <Package
-                                                                        size={24}
-                                                                        className="text-stone-300 dark:text-stone-600"
-                                                                    />
+                                                    <div className="min-w-0">
+                                                        {item.id || item.variantId ? (
+                                                            <>
+                                                                <h3 className="font-medium text-sm text-stone-900 dark:text-stone-100">
+                                                                    {item.productTitle}
+                                                                    {!item.id && <span className="ml-2 text-[10px] uppercase text-emerald-600">New</span>}
+                                                                </h3>
+                                                                <div className="mt-1 text-xs text-stone-500">
+                                                                    SKU: {item.variantSku}
+                                                                    {item.stock !== undefined && item.stock !== null && ` • ${item.stock} more in stock`}
+                                                                </div>
+                                                                {item.attributes.length > 0 && (
+                                                                    <div className="mt-1 flex flex-wrap gap-1">
+                                                                        {item.attributes.map((attribute) => (
+                                                                            <span key={attribute} className="px-2 py-0.5 rounded-full bg-stone-100 dark:bg-stone-800 text-[11px] text-stone-600 dark:text-stone-300">
+                                                                                {attribute}
+                                                                            </span>
+                                                                        ))}
+                                                                    </div>
                                                                 )}
-                                                            </div>
-
-                                                            {/* Product */}
-                                                            <div className="min-w-0">
-                                                                <div className="flex items-start justify-between gap-3">
-                                                                    <div>
-                                                                        <h3 className="font-medium text-sm text-stone-900 dark:text-stone-100">
-                                                                            {item.productTitle ||
-                                                                                item.title ||
-                                                                               "" }
-                                                                        </h3>
-                                                                        {item.id == 0 ?
-                                                                            <div className="relative">
-                                                                             <input id={""} onChange={(e) => handleProductSearch(e.target.value,index,item)} type="text" className="w-full px-3 py-2 text-sm rounded-sm border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-stone-800 dark:text-stone-100 outline-none focus:ring-2 focus:ring-stone-400/20 focus:border-stone-400 dark:focus:border-stone-500 transition" />
-                                                                           
-                                                                                {productSearchOpen && (
-                                                                                    <div
-                                                                                        className="absolute left-0 top-full z-50 mt-2 w-[520px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 shadow-xl"
-                                                                                    >
-                                                                                        {productSearching ? (
-                                                                                            <div className="flex items-center gap-2 px-4 py-4 text-xs text-stone-500">
-                                                                                                <Loader2 size={14} className="animate-spin" />
-                                                                                                Searching products...
-                                                                                            </div>
-                                                                                        ) : productSuggestions.length === 0 ? (
-                                                                                            <div className="px-4 py-4 text-xs text-stone-500">
-                                                                                                No products found
-                                                                                            </div>
-                                                                                        ) : (
-                                                                                            <div className="max-h-80 overflow-y-auto p-1.5">
-                                                                                                {productSuggestions.map((product) => (
-                                                                                                    <div key={product.id}>
-                                                                                                        {/* Parent product */}
-                                                                                                        <button
-                                                                                                            type="button"
-                                                                                                            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-stone-50 dark:hover:bg-stone-900"
-                                                                                                            onClick={() => {
-                                                                                                                setForm((prev) => ({
-                                                                                                                    ...prev,
-                                                                                                                    items: prev.items.map(
-                                                                                                                        (currentItem) =>
-                                                                                                                            currentItem.id === item.id
-                                                                                                                                ? {
-                                                                                                                                    ...currentItem,
-                                                                                                                                    productId:
-                                                                                                                                        product.id,
-                                                                                                                                    productTitle:
-                                                                                                                                        product.title,
-                                                                                                                                    variantId: null,
-                                                                                                                                    variantTitle: null,
-                                                                                                                                    unitPrice:
-                                                                                                                                        product.discountedPrice ??
-                                                                                                                                        product.price ??
-                                                                                                                                        0,
-                                                                                                                                    quantity:
-                                                                                                                                        currentItem.quantity ||
-                                                                                                                                        1,
-                                                                                                                                }
-                                                                                                                                : currentItem
-                                                                                                                    ),
-                                                                                                                }));
-
-                                                                                                                setProductSearchOpen(false);
-                                                                                                            }}
-                                                                                                        >
-                                                                                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-stone-100 dark:bg-stone-800">
-                                                                                                                <Package
-                                                                                                                    size={16}
-                                                                                                                    className="text-stone-500"
-                                                                                                                />
-                                                                                                            </div>
-
-                                                                                                            <div className="min-w-0 flex-1">
-                                                                                                                <div className="truncate text-sm font-semibold text-stone-900 dark:text-stone-100">
-                                                                                                                    {product.title}
-                                                                                                                </div>
-
-                                                                                                                <div className="text-[10px] text-stone-500">
-                                                                                                                    Product
-                                                                                                                    {product.variants?.length
-                                                                                                                        ? ` • ${product.variants.length} variants`
-                                                                                                                        : ""}
-                                                                                                                </div>
-                                                                                                            </div>
-
-                                                                                                            {product.price != null && (
-                                                                                                                <span className="text-xs font-semibold text-stone-600 dark:text-stone-300">
-                                                                                                                    ₹
-                                                                                                                    {Number(product.price).toLocaleString(
-                                                                                                                        "en-IN"
-                                                                                                                    )}
-                                                                                                                </span>
-                                                                                                            )}
-                                                                                                        </button>
-
-                                                                                                        {/* Variants */}
-                                                                                                        {product.variants?.length > 0 && (
-                                                                                                            <div className="ml-5 border-l border-stone-200 pl-4 dark:border-stone-800">
-                                                                                                                {product.variants.map((variant) => (
-                                                                                                                    <button
-                                                                                                                        key={variant.id}
-                                                                                                                        type="button"
-                                                                                                                        className="relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-stone-50 dark:hover:bg-stone-900"
-                                                                                                                        onClick={() => {
-                                                                                                                            setForm((prev) => ({
-                                                                                                                                ...prev,
-                                                                                                                                items: prev.items.map(
-                                                                                                                                    (currentItem) =>
-                                                                                                                                        currentItem.id ===
-                                                                                                                                            item.id
-                                                                                                                                            ? {
-                                                                                                                                                ...currentItem,
-                                                                                                                                                productId:
-                                                                                                                                                    product.id,
-                                                                                                                                                productTitle:
-                                                                                                                                                    product.title,
-                                                                                                                                                variantId:
-                                                                                                                                                    variant.id,
-                                                                                                                                                variantTitle:
-                                                                                                                                                    variant.title,
-                                                                                                                                                unitPrice:
-                                                                                                                                                    variant.discountedPrice ??
-                                                                                                                                                    variant.price ??
-                                                                                                                                                    0,
-                                                                                                                                                quantity:
-                                                                                                                                                    currentItem.quantity ||
-                                                                                                                                                    1,
-                                                                                                                                            }
-                                                                                                                                            : currentItem
-                                                                                                                                ),
-                                                                                                                            }));
-
-                                                                                                                            setProductSearchOpen(false);
-                                                                                                                        }}
-                                                                                                                    >
-                                                                                                                        <span className="absolute -left-4 top-1/2 w-4 border-t border-stone-200 dark:border-stone-800" />
-
-                                                                                                                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-50 dark:bg-stone-800">
-                                                                                                                            <Sparkles
-                                                                                                                                size={13}
-                                                                                                                                className="text-amber-600 dark:text-amber-400"
-                                                                                                                            />
-                                                                                                                        </div>
-
-                                                                                                                        <div className="min-w-0 flex-1">
-                                                                                                                            <div className="truncate text-xs font-medium text-stone-800 dark:text-stone-200">
-                                                                                                                                {variant.title}
-                                                                                                                            </div>
-
-                                                                                                                            <div className="text-[10px] text-stone-400">
-                                                                                                                                Variant
-                                                                                                                            </div>
-                                                                                                                        </div>
-
-                                                                                                                        {variant.price != null && (
-                                                                                                                            <span className="text-xs font-medium text-stone-600 dark:text-stone-300">
-                                                                                                                                ₹
-                                                                                                                                {Number(
-                                                                                                                                    variant.price
-                                                                                                                                ).toLocaleString("en-IN")}
-                                                                                                                            </span>
-                                                                                                                        )}
-                                                                                                                    </button>
-                                                                                                                ))}
-                                                                                                            </div>
-                                                                                                        )}
-                                                                                                    </div>
-                                                                                                ))}
-                                                                                            </div>
+                                                            </>
+                                                        ) : (
+                                                            <div className="relative">
+                                                                <Input
+                                                                    autoFocus
+                                                                    placeholder="Search products by name (2+ letters)..."
+                                                                    value={searchKey === item.key ? searchText : ""}
+                                                                    onFocus={() => setSearchKey(item.key)}
+                                                                    onChange={(e) => searchProducts(e.target.value)}
+                                                                />
+                                                                {searchKey === item.key && searchText.trim().length >= 2 && (
+                                                                    <div className="absolute left-0 right-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 shadow-xl p-1.5">
+                                                                        {searching ? (
+                                                                            <div className="flex items-center gap-2 px-3 py-3 text-xs text-stone-500">
+                                                                                <Loader2 size={14} className="animate-spin" /> Searching...
+                                                                            </div>
+                                                                        ) : searchResults.length === 0 ? (
+                                                                            <div className="px-3 py-3 text-xs text-stone-500">No products found.</div>
+                                                                        ) : (
+                                                                            searchResults.map((product) => (
+                                                                                <div key={product.id} className="mb-1">
+                                                                                    <div className="px-3 pt-2 text-xs font-semibold text-stone-800 dark:text-stone-100">
+                                                                                        {product.title}
+                                                                                        {(!product.isEnabled || product.deletedAt) && (
+                                                                                            <span className="ml-2 text-[10px] text-amber-600">hidden from store</span>
                                                                                         )}
                                                                                     </div>
-                                                                                )}
-                                                                            </div>
-                                                                            : ""}
-                                                                        {item.variant && (
-                                                                            <div className="flex flex-wrap gap-1.5 mt-2">
-                                                                                {variantValues.map(
-                                                                                    (variantValue,variantIndex) => {
-                                                                                        const value =
-                                                                                            variantValue.value ||
-                                                                                            variantValue;
-                                                                                        const type =
-                                                                                            value?.variantType?.name ||
-                                                                                            variantValue.variantType?.name;
-
-                                                                                        const name =
-                                                                                            value?.name ||
-                                                                                            value?.value ||
-                                                                                            variantValue.name ||
-                                                                                            variantValue.value;
-
-                                                                                        return (
-                                                                                            <span
-                                                                                                key={variantIndex}
-                                                                                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[11px] text-stone-600 dark:text-stone-400"
-                                                                                            >
-                                                                                                {type && (
-                                                                                                    <span className="font-medium">
-                                                                                                        {type}:
-                                                                                                    </span>
-                                                                                                )}
-
-                                                                                                {name}
+                                                                                    {(product.variants || []).map((variant) => (
+                                                                                        <button
+                                                                                            key={variant.id}
+                                                                                            type="button"
+                                                                                            disabled={variant.qty < 1 || variant.isEnabled === false || Boolean(product.deletedAt)}
+                                                                                            onClick={() => pickVariant(item.key,product,variant)}
+                                                                                            className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left text-xs hover:bg-stone-50 dark:hover:bg-stone-900 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                                                        >
+                                                                                            <span>
+                                                                                                {variant.sku}
+                                                                                                {(variant.variantValues || []).length > 0 &&
+                                                                                                    ` — ${variant.variantValues.map((v) => v.value?.value).join(" / ")}`}
                                                                                             </span>
-                                                                                        );
-                                                                                    }
-                                                                                )}
-                                                                            </div>
-                                                                        )}
-
-                                                                        {item.variant?.sku && (
-                                                                            <div className="mt-2 text-[11px] text-stone-400">
-                                                                                SKU: {item.variant.sku}
-                                                                            </div>
+                                                                                            <span className="text-stone-500">
+                                                                                                {formatMoney(variant.discountedPrice ?? variant.price)} • {variant.qty} in stock
+                                                                                            </span>
+                                                                                        </button>
+                                                                                    ))}
+                                                                                </div>
+                                                                            ))
                                                                         )}
                                                                     </div>
-                                                                </div>
-
-                                                                {/* Mobile quantity */}
-                                                                <div className="flex lg:hidden items-center justify-between mt-4 gap-3">
-                                                                    <div className="flex items-center border border-stone-200 dark:border-stone-700 rounded-lg overflow-hidden">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() =>
-                                                                                changeQuantity(index,-1)
-                                                                            }
-                                                                            className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 dark:hover:bg-stone-800"
-                                                                        >
-                                                                            <Minus size={13} />
-                                                                        </button>
-
-                                                                        <input
-                                                                            type="number"
-                                                                            min="1"
-                                                                            value={item.qty}
-                                                                            onChange={(e) =>
-                                                                                updateItem(
-                                                                                    index,
-                                                                                    "quantity",
-                                                                                    Math.max(
-                                                                                        1,
-                                                                                        Number(e.target.value)
-                                                                                    )
-                                                                                )
-                                                                            }
-                                                                            className="w-12 h-8 text-center text-xs bg-white dark:bg-stone-900 border-x border-stone-200 dark:border-stone-700 outline-none"
-                                                                        />
-
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() =>
-                                                                                changeQuantity(index,1)
-                                                                            }
-                                                                            className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 dark:hover:bg-stone-800"
-                                                                        >
-                                                                            <Plus size={13} />
-                                                                        </button>
-                                                                    </div>
-
-                                                                    <span className="font-semibold text-sm">
-                                                                        {formatMoney(lineTotal)}
-                                                                    </span>
-                                                                </div>
+                                                                )}
                                                             </div>
+                                                        )}
+                                                    </div>
 
-                                                            {/* Desktop editable values */}
-                                                            <div className="hidden lg:flex items-center gap-3">
-                                                                <div>
-                                                                    <label className="block mb-1 text-[10px] text-stone-400">
-                                                                        Quantity
-                                                                    </label>
-
-                                                                    <div className="flex items-center border border-stone-200 dark:border-stone-700 rounded-lg overflow-hidden">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() =>
-                                                                                changeQuantity(index,-1)
-                                                                            }
-                                                                            className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 dark:hover:bg-stone-800"
-                                                                        >
-                                                                            <Minus size={13} />
-                                                                        </button>
-
-                                                                        <input
-                                                                            type="number"
-                                                                            min="1"
-                                                                            value={item.qty}
-                                                                            onChange={(e) =>
-                                                                                updateItem(
-                                                                                    index,
-                                                                                    "quantity",
-                                                                                    Math.max(
-                                                                                        1,
-                                                                                        Number(e.target.value)
-                                                                                    )
-                                                                                )
-                                                                            }
-                                                                            className="w-12 h-8 text-center text-xs bg-white dark:bg-stone-900 border-x border-stone-200 dark:border-stone-700 outline-none"
-                                                                        />
-
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() =>
-                                                                                changeQuantity(index,1)
-                                                                            }
-                                                                            className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 dark:hover:bg-stone-800"
-                                                                        >
-                                                                            <Plus size={13} />
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-
-                                                                <Field label="Unit Price">
-                                                                    <Input
-                                                                        disabled={item.id == 0 ? true : false}
-                                                                        readonly ={item.id == 0 ? true : false }
-                                                                        type="number"
-                                                                        min="0"
-                                                                        step="0.01"
-                                                                        value={item.unitPrice}
-                                                                        onChange={(e) =>
-                                                                            updateItem(
-                                                                                index,
-                                                                                "unitPrice",
-                                                                                e.target.value
-                                                                            )
-                                                                        }
-                                                                        className="w-28"
-                                                                    />
-                                                                </Field>
-
-                                                                <div className="text-right min-w-24">
-                                                                    <div className="text-[10px] text-stone-400 mb-1">
-                                                                        Total
-                                                                    </div>
-
-                                                                    <div className="font-semibold text-sm">
-                                                                        {formatMoney(lineTotal)}
-                                                                    </div>
-                                                                </div>
-
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => removeItem(index)}
-                                                                    className="w-8 h-8 flex items-center justify-center rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
-                                                                    title="Remove item"
-                                                                >
-                                                                    <Trash2 size={15} />
-                                                                </button>
-                                                            </div>
+                                                    <div className="flex flex-wrap items-center gap-3 justify-end">
+                                                        <div className="flex items-center rounded-xl border border-stone-200 dark:border-stone-700 overflow-hidden">
+                                                            <button
+                                                                type="button"
+                                                                disabled={!canEditItems || Number(item.qty) <= 1}
+                                                                onClick={() => updateItem(item.key,{ qty: Number(item.qty) - 1 })}
+                                                                className="px-2 py-2 disabled:opacity-40"
+                                                                title="Less"
+                                                            >
+                                                                <Minus size={13} />
+                                                            </button>
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                step="1"
+                                                                disabled={!canEditItems}
+                                                                value={item.qty}
+                                                                onChange={(e) => updateItem(item.key,{ qty: e.target.value })}
+                                                                className="w-14 text-center text-sm bg-transparent outline-none disabled:opacity-60"
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                disabled={!canEditItems}
+                                                                onClick={() => updateItem(item.key,{ qty: Number(item.qty) + 1 })}
+                                                                className="px-2 py-2 disabled:opacity-40"
+                                                                title="More"
+                                                            >
+                                                                <Plus size={13} />
+                                                            </button>
                                                         </div>
-
-                                                        {/* Mobile price / remove */}
-                                                        <div className="flex lg:hidden items-end gap-3 mt-3 pt-3 border-t border-stone-200 dark:border-stone-800">
-                                                            <Field label="Unit Price" className="flex-1">
+                                                        <div className="text-right">
+                                                            {item.id ? (
                                                                 <Input
                                                                     type="number"
                                                                     min="0"
-                                                                    step="0.01"
+                                                                    step="1"
+                                                                    disabled={!canEditItems}
+                                                                    title="Unit price"
                                                                     value={item.unitPrice}
-                                                                    onChange={(e) =>
-                                                                        updateItem(
-                                                                            index,
-                                                                            "unitPrice",
-                                                                            e.target.value
-                                                                        )
-                                                                    }
+                                                                    onChange={(e) => updateItem(item.key,{ unitPrice: e.target.value })}
+                                                                    className="w-24 text-right"
                                                                 />
-                                                            </Field>
-
+                                                            ) : (
+                                                                <span className="text-xs text-stone-500" title="New items use the current price">
+                                                                    {formatMoney(item.unitPrice)} each
+                                                                </span>
+                                                            )}
+                                                            <div className="mt-1 text-sm font-semibold">
+                                                                {formatMoney(Number(item.unitPrice || 0) * Number(item.qty || 0))}
+                                                            </div>
+                                                        </div>
+                                                        {canEditItems && (
                                                             <button
                                                                 type="button"
-                                                                onClick={() => removeItem(index)}
-                                                                className="h-9 px-3 flex items-center gap-2 rounded-xl border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 text-xs"
+                                                                onClick={() => removeItem(item.key)}
+                                                                title="Remove item"
+                                                                className="p-2 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
                                                             >
-                                                                <Trash2 size={14} />
-                                                                Remove
+                                                                <Trash2 size={15} />
                                                             </button>
-                                                        </div>
+                                                        )}
                                                     </div>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
 
-                                    {/* Optional add item action */}
+                                        {canEditItems && (
                                             <button
                                                 type="button"
-                                                className="mt-4 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-xs font-medium text-stone-600 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-900"
-                                                onClick={() => {
-                                                    setForm((prev) => ({
-                                                        ...prev,
-                                                        items: [
-                                                            ...(prev.items || []),
-                                                            {
-                                                                id: 0,
-                                                                productTitle: "",
-                                                                qty: 1,
-                                                                unitPrice: 0,
-                                                                discount: 0,
-                                                            },
-                                                        ],
-                                                    }));
-                                                }}
+                                                onClick={addItem}
+                                                className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-sm text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-900"
                                             >
                                                 <Plus size={15} />
                                                 Add Item
                                             </button>
-                                </div>
-                            </Card>
+                                        )}
+                                    </div>
+                                </Card>
 
-                            {/* ----------------------------------------------------------
-            | Notes
-            |---------------------------------------------------------- */}
-
-                            <Card title="Notes" icon={MessageSquare}>
-                                <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
-                                    <Field label="Internal Order Notes">
-                                        <Textarea
-                                            rows={5}
-                                            value={form.notes}
-                                            onChange={(e) =>
-                                                updateField("notes",e.target.value)
-                                            }
-                                            placeholder="Add internal notes about this order..."
-                                        />
-                                    </Field>
-
-                                    <Field label="Customer Notes">
-                                        <Textarea
-                                            rows={5}
-                                            value={form.customerNotes}
-                                            onChange={(e) =>
-                                                updateField("customerNotes",e.target.value)
-                                            }
-                                            placeholder="Notes provided by the customer..."
-                                        />
-                                    </Field>
-                                </div>
-                            </Card>
-
-                            {/* ----------------------------------------------------------
-            | Timeline
-            |---------------------------------------------------------- */}
-
-                            <Card title="Order Timeline" icon={History}>
-                                <div className="p-5">
-                                    {order.history?.length ? (
-                                        <div className="relative">
-                                            <div className="absolute left-[7px] top-2 bottom-2 w-px bg-stone-200 dark:bg-stone-800" />
-
-                                            <div className="space-y-6">
-                                                {order.history.map((entry,index) => (
-                                                    <div
-                                                        key={entry.id || index}
-                                                        className="relative flex gap-4"
-                                                    >
-                                                        <div className="relative z-10 w-4 h-4 mt-1 rounded-full border-2 border-white dark:border-stone-900 bg-stone-400 dark:bg-stone-500 shrink-0" />
-
-                                                        <div className="flex-1 min-w-0">
-                                                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                                                                <div className="text-sm font-medium">
-                                                                    {entry.title ||
-                                                                        entry.action ||
-                                                                        formatStatus(
-                                                                            entry.status || "Updated"
-                                                                        )}
+                                <Card title="Order Timeline" icon={History}>
+                                    <div className="p-5">
+                                        {order.orderStatusHistory?.length ? (
+                                            <div className="relative">
+                                                <div className="absolute left-[7px] top-2 bottom-2 w-px bg-stone-200 dark:bg-stone-800" />
+                                                <div className="space-y-5">
+                                                    {[...order.orderStatusHistory].reverse().map((entry) => (
+                                                        <div key={entry.id} className="relative flex gap-4">
+                                                            <div className="relative z-10 w-4 h-4 mt-1 rounded-full border-2 border-white dark:border-stone-900 bg-stone-400 dark:bg-stone-500 shrink-0" />
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                                                                    <StatusBadge status={entry.status} />
+                                                                    <div className="text-[11px] text-stone-400">{formatDate(entry.createdAt)}</div>
                                                                 </div>
-
-                                                                <div className="text-[11px] text-stone-400">
-                                                                    {formatDate(
-                                                                        entry.createdAt ||
-                                                                        entry.timestamp
-                                                                    )}
-                                                                </div>
+                                                                {entry.remarks && (
+                                                                    <p className="mt-1 text-xs leading-5 text-stone-500 dark:text-stone-400">{entry.remarks}</p>
+                                                                )}
                                                             </div>
-
-                                                            {entry.description && (
-                                                                <p className="mt-1 text-xs leading-5 text-stone-500 dark:text-stone-400">
-                                                                    {entry.description}
-                                                                </p>
-                                                            )}
-
-                                                            {entry.user?.name && (
-                                                                <div className="mt-1 text-[11px] text-stone-400">
-                                                                    By {entry.user.name}
-                                                                </div>
-                                                            )}
                                                         </div>
-                                                    </div>
-                                                ))}
+                                                    ))}
+                                                </div>
                                             </div>
-                                        </div>
-                                    ) : (
-                                        <div className="py-8 text-center text-sm text-stone-400">
-                                            <Clock3
-                                                size={24}
-                                                className="mx-auto mb-2 text-stone-300 dark:text-stone-700"
-                                            />
-                                            No order history available.
-                                        </div>
-                                    )}
-                                </div>
-                            </Card>
-                        </div>
-
-                        {/* ==============================================================
-          | RIGHT COLUMN
-          |============================================================== */}
-
-                                <div className="space-y-5">
-                                    {/* ----------------------------------------------------------
-            | Quick information
-            |---------------------------------------------------------- */}
-
-                                    <Card title="Order Information" icon={FileText}>
-                                        <div className="p-5 space-y-3">
-                                            <div className="flex justify-between gap-4 text-xs">
-                                                <span className="text-stone-500">
-                                                    Order ID
-                                                </span>
-
-                                                <span className="font-medium truncate">
-                                                    {order.id}
-                                                </span>
+                                        ) : (
+                                            <div className="py-6 text-center text-sm text-stone-400">
+                                                <Clock3 size={22} className="mx-auto mb-2 text-stone-300 dark:text-stone-700" />
+                                                No changes recorded yet.
                                             </div>
+                                        )}
+                                    </div>
+                                </Card>
+                            </div>
 
-                                            <div className="flex justify-between gap-4 text-xs">
-                                                <span className="text-stone-500">
-                                                    Order Number
-                                                </span>
-
-                                                <span className="font-medium">
-                                                    #{order.orderNumber || "-"}
-                                                </span>
-                                            </div>
-
-                                            <div className="flex justify-between gap-4 text-xs">
-                                                <span className="text-stone-500">
-                                                    Created
-                                                </span>
-
-                                                <span className="font-medium">
-                                                    {formatDate(order.createdAt)}
-                                                </span>
-                                            </div>
-
-                                            <div className="flex justify-between gap-4 text-xs">
-                                                <span className="text-stone-500">
-                                                    Last Updated
-                                                </span>
-
-                                                <span className="font-medium">
-                                                    {formatDate(order.updatedAt)}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </Card>
-                            {/* ----------------------------------------------------------
-            | Status control
-            |---------------------------------------------------------- */}
-
-                            <Card title="Status Control" icon={CheckCircle2}>
-                                <div className="p-5">
-                                    <Field label="Update Order Status">
-                                        <Select
-                                            value={form.status}
-                                            onChange={(e) =>
-                                                updateField("status",e.target.value)
-                                            }
-                                        >
-                                            {ORDER_STATUSES.map((status) => (
-                                                <option key={status} value={status}>
-                                                    {formatStatus(status)}
-                                                </option>
-                                            ))}
-                                        </Select>
-                                    </Field>
-
-                                    <div className="mt-4 grid grid-cols-2 gap-2">
+                            {/* RIGHT COLUMN */}
+                            <div className="space-y-5">
+                                <Card title="Order Information" icon={FileText}>
+                                    <div className="p-5 space-y-3 text-xs">
                                         {[
-                                            ["CONFIRMED","Confirm",Check],
-                                            ["PROCESSING","Process",RefreshCw],
-                                            ["SHIPPED","Ship",Truck],
-                                            ["DELIVERED","Deliver",CheckCircle2],
-                                        ].map(([status,label,Icon]) => (
-                                            <button
-                                                key={status}
-                                                type="button"
-                                                onClick={() => updateField("status",status)}
-                                                className={`flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs border transition ${form.status === status
-                                                    ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900"
-                                                    : "border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800"
-                                                    }`}
-                                            >
-                                                <Icon size={13} />
-                                                {label}
-                                            </button>
+                                            ["Order ID",order.id],
+                                            ["Order Number",`#${order.orderNumber || "-"}`],
+                                            ["Placed",formatDate(order.createdAt)],
+                                            ["Last Updated",formatDate(order.updatedAt)],
+                                            ...(order.couponCode ? [["Coupon",`${order.couponCode}${order.couponName ? ` (${order.couponName})` : ""}`]] : []),
+                                        ].map(([label,value]) => (
+                                            <div key={label} className="flex justify-between gap-4">
+                                                <span className="text-stone-500">{label}</span>
+                                                <span className="font-medium text-right">{value}</span>
+                                            </div>
                                         ))}
                                     </div>
-                                </div>
-                                    </Card>
-                                    <Card title="Payment Status" icon={CheckCircle2}>
-                                        <div className="p-5">
-                                            <Field label="Update Order Status">
-                                                <Select
-                                                    value={form.status}
-                                                    onChange={(e) =>
-                                                        updateField("status",e.target.value)
-                                                    }
-                                                >
-                                                    {ORDER_STATUSES.map((status) => (
-                                                        <option key={status} value={status}>
-                                                            {formatStatus(status)}
-                                                        </option>
-                                                    ))}
-                                                </Select>
-                                            </Field>
+                                </Card>
 
+                                <Card title="Order Status" icon={CheckCircle2}>
+                                    <div className="p-5">
+                                        <Field label="Move order to">
+                                            <Select
+                                                disabled={isFinal}
+                                                value={form.status}
+                                                onChange={(e) => updateField("status",e.target.value)}
+                                            >
+                                                {(isFinal ? [order.status] : statusOptions).map((status) => (
+                                                    <option key={status} value={status}>
+                                                        {formatStatus(status)}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        </Field>
+                                        {!isFinal && (
                                             <div className="mt-4 grid grid-cols-2 gap-2">
                                                 {[
-                                                    ["CONFIRMED","Confirm",Check],
+                                                    ["PAID","Paid",CircleDollarSign],
                                                     ["PROCESSING","Process",RefreshCw],
                                                     ["SHIPPED","Ship",Truck],
                                                     ["DELIVERED","Deliver",CheckCircle2],
@@ -1836,8 +1039,9 @@ const Update = ({
                                                     <button
                                                         key={status}
                                                         type="button"
+                                                        disabled={!statusOptions.includes(status)}
                                                         onClick={() => updateField("status",status)}
-                                                        className={`flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs border transition ${form.status === status
+                                                        className={`flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs border transition disabled:opacity-40 disabled:cursor-not-allowed ${form.status === status
                                                             ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900"
                                                             : "border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800"
                                                             }`}
@@ -1847,266 +1051,155 @@ const Update = ({
                                                     </button>
                                                 ))}
                                             </div>
+                                        )}
+                                        {form.status === "DELIVERED" && order.payment?.paymentMethod === "COD" && form.paymentStatus === "PENDING" && (
+                                            <p className="mt-3 text-[11px] text-stone-500">
+                                                Cash on delivery: the payment will be marked as received.
+                                            </p>
+                                        )}
+                                    </div>
+                                </Card>
+
+                                <Card title="Payment" icon={CreditCard}>
+                                    <div className="p-5 space-y-4">
+                                        <div className="flex justify-between items-center text-xs">
+                                            <span className="text-stone-500">Method</span>
+                                            <span className="text-sm font-medium">{formatStatus(order.payment?.paymentMethod || "-")}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center text-xs">
+                                            <span className="text-stone-500">Amount</span>
+                                            <span className="text-sm font-medium">{formatMoney(order.payment?.amount)}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center text-xs">
+                                            <span className="text-stone-500">Transaction ID</span>
+                                            <span className="font-medium max-w-[180px] truncate">
+                                                {order.payment?.gatewayTransactionId || order.payment?.gatewayPaymentId || "-"}
+                                            </span>
+                                        </div>
+                                        <Field label="Payment status">
+                                            <Select
+                                                disabled={isFinal || !order.payment}
+                                                value={form.paymentStatus}
+                                                onChange={(e) => updateField("paymentStatus",e.target.value)}
+                                            >
+                                                {PAYMENT_STATUSES.map((status) => (
+                                                    <option key={status} value={status}>
+                                                        {formatStatus(status)}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        </Field>
+                                    </div>
+                                </Card>
+
+                                <Card title="Order Summary" icon={FileText}>
+                                    <div className="p-5 space-y-3 text-sm">
+                                        <div className="flex justify-between">
+                                            <span className="text-stone-500">Subtotal</span>
+                                            <span className="font-medium">{formatMoney(shownSubtotal)}</span>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-4">
+                                            <span className="text-stone-500">Discount</span>
+                                            <Input
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                disabled={!canEditItems}
+                                                value={form.discount}
+                                                onChange={(e) => updateField("discount",e.target.value)}
+                                                className="w-28 text-right"
+                                            />
+                                        </div>
+                                        <div className="flex items-center justify-between gap-4">
+                                            <span className="text-stone-500">Shipping</span>
+                                            <Input
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                disabled={!canEditItems}
+                                                value={form.shippingCharge}
+                                                onChange={(e) => updateField("shippingCharge",e.target.value)}
+                                                className="w-28 text-right"
+                                            />
+                                        </div>
+                                        <div className="pt-3 border-t border-stone-200 dark:border-stone-800 flex justify-between">
+                                            <span className="font-semibold">Grand Total</span>
+                                            <span className="text-lg font-bold">{formatMoney(grandTotal)}</span>
+                                        </div>
+                                        {grandTotal !== order.grandTotal && (
+                                            <p className="text-[11px] text-stone-500">Was {formatMoney(order.grandTotal)}.</p>
+                                        )}
+                                        <InvoiceButton
+                                            order={order}
+                                            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 text-sm text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800"
+                                        />
+                                        {isDirty && order.status !== "CANCELLED" && (
+                                            <p className="text-[11px] text-stone-500">The invoice shows the saved order. Save your changes first to include them.</p>
+                                        )}
+                                    </div>
+                                </Card>
+
+                                {!isFinal && (
+                                    <Card title="Note for this change" icon={MessageSquare}>
+                                        <div className="p-5">
+                                            <Textarea
+                                                rows={3}
+                                                value={form.remark}
+                                                onChange={(e) => updateField("remark",e.target.value)}
+                                                placeholder="Optional: why the order changed. Saved in the timeline."
+                                            />
                                         </div>
                                     </Card>
+                                )}
 
-                            {/* ----------------------------------------------------------
-            | Payment information
-            |---------------------------------------------------------- */}
-
-                            <Card title="Payment Information" icon={CreditCard}>
-                                <div className="p-5 space-y-4">
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-xs text-stone-500">
-                                            Payment Method
-                                        </span>
-
-                                        <span className="text-sm font-medium">
-                                            {formatStatus(form.paymentMethod)}
-                                        </span>
-                                    </div>
-
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-xs text-stone-500">
-                                            Payment Status
-                                        </span>
-
-                                        <span
-                                            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${getPaymentStatusClasses(
-                                                form.paymentStatus
-                                            )}`}
-                                        >
-                                            {formatStatus(form.paymentStatus)}
-                                        </span>
-                                    </div>
-
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-xs text-stone-500">
-                                            Transaction ID
-                                        </span>
-
-                                        <span className="text-xs font-medium text-stone-700 dark:text-stone-300 max-w-[180px] truncate">
-                                            {order.payment?.transactionId ||
-                                                order.payment?.transaction_id ||
-                                                "-"}
-                                        </span>
-                                    </div>
-
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-xs text-stone-500">
-                                            Paid At
-                                        </span>
-
-                                        <span className="text-xs text-stone-700 dark:text-stone-300">
-                                            {formatDate(order.payment?.paidAt)}
-                                        </span>
-                                    </div>
-
-                                    {form.paymentMethod === "COD" && (
-                                        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/40">
-                                            <div className="flex gap-2">
-                                                <CircleDollarSign
-                                                    size={16}
-                                                    className="text-amber-600 dark:text-amber-400 mt-0.5"
-                                                />
-
-                                                <div>
-                                                    <div className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                                                        Cash on Delivery
-                                                    </div>
-
-                                                    <p className="mt-1 text-[11px] leading-5 text-amber-700/80 dark:text-amber-400/80">
-                                                        Payment is expected when the order is delivered.
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </Card>
-
-                            {/* ----------------------------------------------------------
-            | Order totals
-            |---------------------------------------------------------- */}
-
-                            <Card title="Order Summary" icon={FileText}>
-                                <div className="p-5">
-                                    <div className="space-y-3 text-sm">
-                                        <div className="flex justify-between">
-                                            <span className="text-stone-500">
-                                                Subtotal
-                                            </span>
-
-                                            <span className="font-medium">
-                                                {formatMoney(subtotal)}
-                                            </span>
-                                        </div>
-
-                                        <div className="flex items-center justify-between gap-4">
-                                            <span className="text-stone-500">
-                                                Discount
-                                            </span>
-
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-stone-400">−</span>
-
-                                                <Input
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    value={form.discount}
-                                                    onChange={(e) =>
-                                                        updateField(
-                                                            "discount",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    className="w-28 text-right"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        <div className="flex items-center justify-between gap-4">
-                                            <span className="text-stone-500">
-                                                Shipping
-                                            </span>
-
-                                            <Input
-                                                type="number"
-                                                min="0"
-                                                step="0.01"
-                                                value={form.shippingCharge}
-                                                onChange={(e) =>
-                                                    updateField(
-                                                        "shippingCharge",
-                                                        e.target.value
-                                                    )
-                                                }
-                                                className="w-28 text-right"
-                                            />
-                                        </div>
-
-                                        <div className="flex items-center justify-between gap-4">
-                                            <span className="text-stone-500">
-                                                Tax
-                                            </span>
-
-                                            <Input
-                                                type="number"
-                                                min="0"
-                                                step="0.01"
-                                                value={form.tax}
-                                                onChange={(e) =>
-                                                    updateField("tax",e.target.value)
-                                                }
-                                                className="w-28 text-right"
-                                            />
-                                        </div>
-
-                                        <div className="pt-3 border-t border-stone-200 dark:border-stone-800">
-                                            <div className="flex justify-between">
-                                                <span className="font-semibold">
-                                                    Grand Total
-                                                </span>
-
-                                                <span className="text-lg font-bold">
-                                                    {formatMoney(grandTotal)}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </Card>
-
-                            
-
-                            {/* ----------------------------------------------------------
-            | Save / Cancel
-            |---------------------------------------------------------- */}
-
-                            <div className="sticky bottom-4">
-                                <div className="p-3 bg-white/95 dark:bg-stone-900/95 backdrop-blur rounded-2xl border border-stone-200 dark:border-stone-800 shadow-lg">
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div className="sticky bottom-4">
+                                    <div className="p-3 bg-white/95 dark:bg-stone-900/95 backdrop-blur rounded-2xl border border-stone-200 dark:border-stone-800 shadow-lg grid grid-cols-1 sm:grid-cols-3 gap-2">
                                         <button
                                             type="button"
-                                            disabled={saving || deleting || form.status === "CANCELLED"}
+                                            disabled={saving || isFinal || STATUS_STEP[order.status] >= STATUS_STEP.SHIPPED}
                                             onClick={() => setConfirmCancel(true)}
+                                            title={STATUS_STEP[order.status] >= STATUS_STEP.SHIPPED ? "Shipped orders can't be cancelled" : "Cancel this order"}
                                             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-900/50 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
                                         >
                                             <Ban size={15} />
                                             Cancel Order
                                         </button>
-
                                         <button
                                             type="button"
-                                            disabled={saving || deleting}
-                                            onClick={() => setConfirmDelete(true)}
-                                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-900/50 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
-                                        >
-                                            <Trash2 size={15} />
-                                            Delete
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            disabled={saving || deleting}
-                                            onClick={onClose}
+                                            disabled={saving}
+                                            onClick={handleClose}
                                             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 text-sm text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 disabled:opacity-50"
                                         >
                                             <X size={15} />
                                             Close
                                         </button>
-
                                         <button
                                             type="button"
-                                            disabled={saving || deleting}
+                                            disabled={saving || isFinal || !isDirty}
                                             onClick={handleSave}
                                             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-sm font-medium disabled:opacity-50"
                                         >
-                                            {saving ? (
-                                                <Loader2
-                                                    size={15}
-                                                    className="animate-spin"
-                                                />
-                                            ) : (
-                                                <Check size={15} />
-                                            )}
-
+                                            {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
                                             Save
                                         </button>
                                     </div>
                                 </div>
                             </div>
-                                </div>
-
-                            
+                        </div>
                     </div>
                 </div>
-            </main>
+            </div>
 
             <ConfirmDialog
                 open={confirmCancel}
                 title="Cancel this order?"
-                message="This will change the order status to Cancelled. You can still edit other order details afterward."
+                message="The order will be marked Cancelled and its items' stock put back. This can't be undone. Refunds for paid orders are handled outside the store."
                 confirmText="Cancel Order"
                 danger
                 loading={saving}
                 onCancel={() => setConfirmCancel(false)}
                 onConfirm={handleCancelOrder}
             />
-
-            <ConfirmDialog
-                open={confirmDelete}
-                title="Delete this order?"
-                message="This action cannot be undone. The order will be permanently deleted."
-                confirmText="Delete Order"
-                danger
-                loading={deleting}
-                onCancel={() => setConfirmDelete(false)}
-                onConfirm={handleDelete}
-                    />
-                    </div>
-                    </div>
         </>
     );
 };

@@ -3,86 +3,52 @@ const { calculateCartSummary } = require("../helpers/cartHelper");
 const { validateCoupon,validateCouponUsage,validateCouponAssignment,calculateDiscount } = require("../validators/couponValidator.js");
 const AppError = require("../utils/appError.js");
 const { validateVariantInventory } = require("../helpers/inventoryHelper.js");
+const { MAX_LINE_QTY } = require("../validators/cartValidator.js");
 
 const createCart = async (cartData) => {
   const userId = Number(cartData.userId);
-  const { cartItems } = cartData;
-  console.log(cartItems)
+  const { cartItems } = cartData; // checked by validators/cartValidator.js
   return await prisma.$transaction(async (tx) => {
-
-    let cart = await tx.cart.findUnique({
-      where: {
-        userId,
-      },
+    const cart = await tx.cart.upsert({
+      where: { userId },
+      update: {},
+      create: { userId },
     });
 
-    if (!cart) {
-      cart = await tx.cart.create({
-        data: {
-          userId,
-        },
-      });
-    }
-    console.log("---------tttttt-------------");
-    console.log(cartItems);
     for (const item of cartItems) {
-      await validateVariantInventory(tx, item.variantId, item.qty);
+      const variantId = Number(item.variantId);
       const existingItem = await tx.cartItem.findUnique({
-        where: {
-          cartId_variantId: {
-            cartId: cart.id,
-            variantId: Number(item.variantId)
-          }
-        }
+        where: { cartId_variantId: { cartId: cart.id, variantId } },
       });
+      // Check the line's new total against stock, not just what is added.
+      const lineQty = (existingItem?.qty > 0 ? existingItem.qty : 0) + item.qty;
+      if (lineQty > MAX_LINE_QTY) {
+        throw new AppError(`You can add up to ${MAX_LINE_QTY} of an item.`, 400);
+      }
+      await validateVariantInventory(tx, variantId, lineQty);
 
       if (existingItem) {
-
         await tx.cartItem.update({
-          where: {
-            id: existingItem.id
-          },
-          data: {
-            qty: {
-              increment: Number(item.qty)
-            }
-          }
+          where: { id: existingItem.id },
+          data: { qty: lineQty },
         });
-
       } else {
-
         await tx.cartItem.create({
-          data: {
-            cartId: cart.id,
-            variantId: Number(item.variantId),
-            qty: Number(item.qty)
-          }
+          data: { cartId: cart.id, variantId, qty: item.qty },
         });
-
       }
     }
     return await calculateCartSummary(tx, cart.id);
-
   });
 };
 const getCart = async (userId) => {
-  console.log("---------test---------")
-  return await prisma.$transaction(async (tx) => {
-    let cart = await prisma.cart.findUnique({
-      where: {
-        userId,
-      },
-      include: {
-        items: {
-          include: {
-            variant: true,
-          },
-        },
-        coupon: true,
-      },
-    });
-    return await calculateCartSummary(prisma, cart.id);
+  // Shoppers who never added anything have no cart row yet: make an empty one.
+  const cart = await prisma.cart.upsert({
+    where: { userId: Number(userId) },
+    update: {},
+    create: { userId: Number(userId) },
   });
+  return calculateCartSummary(prisma, cart.id);
 };
 const clearCart = async (userId) => {
     const cart = await prisma.cart.findUnique({
@@ -108,7 +74,6 @@ const clearCart = async (userId) => {
   };
 };
 const updateItem = async (itemId,userId,data) => {
-  console.log(itemId,userId)
   const cartItem = await prisma.cartItem.findFirst({
     where: {
       id: Number(itemId),
@@ -122,24 +87,14 @@ const updateItem = async (itemId,userId,data) => {
     throw new AppError("Cart item not found.", 404);
   }
 
-  const qty = Number(data.qty);
-
-  if (qty <= 0) {
-    throw new AppError("Quantity must be greater than 0.", 400);
+  const qty = data.qty; // a whole number from 1 to 99 (cartValidator)
+  if (cartItem.qty !== qty) {
+    await validateVariantInventory(prisma, cartItem.variantId, qty);
+    await prisma.cartItem.update({
+      where: { id: cartItem.id },
+      data: { qty },
+    });
   }
-
-  if (cartItem.qty === qty) {
-    throw new AppError("Quantity is already up to date.", 400);
-  }
-
-  await prisma.cartItem.update({
-    where: {
-      id: cartItem.id
-    },
-    data: {
-      qty
-    }
-  });
 
   return await calculateCartSummary(prisma, cartItem.cartId);
 };
@@ -147,7 +102,7 @@ const deleteItem = async (itemId,userId) => {
    const itemExist = await prisma.cartItem.findFirst({
       where : {
         id : Number(itemId),
-        cart : {userId : userId}
+        cart : {userId : Number(userId)}
         
       }
    })
@@ -167,8 +122,6 @@ const deleteItem = async (itemId,userId) => {
 }
 const applyCoupon = async(code,userId) => {
   const cart = await getCart(Number(userId));
-  console.log("-----------------");
-  console.log(cart);
     if(!cart) {
         throw new AppError("Cart does not exists",400);
     }

@@ -1,18 +1,20 @@
 const express = require("express");
 const router = express.Router();
-const {createCategorySchema,updateCategorySchema ,deleteCategorySchema,getCategorySchema} = require("../../validators/categoryValidator.js");
+router.param("id", require("../../middleware/numericId"));
+const {createCategorySchema,updateCategorySchema} = require("../../validators/categoryValidator.js");
 const validate = require("../../middleware/validate.js");
 const  {createUploader} =  require("../../middleware/uploader.js");
 const upload = createUploader("category");
 const categoryController = require("../../controllers/categoryController.js");
 const {auth,allowRoles} = require("../../middleware/auth.js")
 
-//public endpoints
-router.get("/", categoryController.getCategories);
-router.get("/:id", validate(getCategorySchema), categoryController.getCategory); 
-//Admin only endpoints
-router.post("/",auth, allowRoles("ADMIN"), upload.single("image"),validate(createCategorySchema),
-    categoryController.createCategory); 
+// Admin only: these show disabled and deleted categories.
+// (The store uses the public /api/category route.)
+router.get("/", auth, allowRoles("ADMIN"), categoryController.getCategories);
+router.get("/:id", auth, allowRoles("ADMIN"), categoryController.getCategory);
+// The form is sent as multipart without files; upload.none() parses it.
+router.post("/",auth, allowRoles("ADMIN"), upload.none(),validate(createCategorySchema),
+    categoryController.createCategory);
 router.put(
   "/:id",
   auth,
@@ -24,27 +26,26 @@ router.delete(
   "/:id",
   auth,
   allowRoles("ADMIN"),
-  validate(deleteCategorySchema),
   categoryController.deleteCategory,
 );
 
 router.get(
   "/:id/products",
   auth,
-  allowRoles("CUSTOMER", "ADMIN"),
+  allowRoles("ADMIN"),
   categoryController.getProductByCategory,
 );
 router.post(
   "/:id/status",
   auth,
-  allowRoles("ADMIN", "CUSTOMER"),
+  allowRoles("ADMIN"),
   categoryController.updateCategoryStatus,
 );
 
 router.put(
   "/:id/restore",
   auth,
-  allowRoles("ADMIN", "CUSTOMER"),
+  allowRoles("ADMIN"),
   categoryController.restoreCategory,
 );
 

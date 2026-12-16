@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { photo } from "../utils/photo.js";
 import { Link, useNavigate } from "react-router-dom";
 import { useApp } from "../contexts/AppContext.jsx";
 import {
@@ -15,7 +16,6 @@ export const Cart = () => {
     updateGustCartQty,
     updateUserCartQty,
     removeFromCart,
-    coupons = [],
     addNotification,
     currentUser,
     removeFromUserCart,
@@ -125,25 +125,6 @@ export const Cart = () => {
 
   /*
    * ----------------------------------------------------
-   * Active coupon
-   * ----------------------------------------------------
-   */
-
-  const matchedCoupon = useMemo(() => {
-    if (!activeCoupon) {
-      return null;
-    }
-
-    return (
-      coupons.find(
-        (coupon) =>
-          coupon?.code?.toUpperCase() === activeCoupon
-      ) ?? null
-    );
-  }, [coupons, activeCoupon]);
-
-  /*
-   * ----------------------------------------------------
    * Coupon discount
    * ----------------------------------------------------
    */
@@ -163,7 +144,8 @@ export const Cart = () => {
    * ----------------------------------------------------
    */
 
-  const shippingCharge = currentUser ? cart[0]?.summary?.shipping : subtotal > 5000 ? 0 : 100;
+  // Same rule as the server: a flat ₹100 delivery charge.
+  const shippingCharge = currentUser ? cart[0]?.summary?.shipping : subtotal > 0 ? 100 : 0;
 
   /*
    * ----------------------------------------------------
@@ -201,40 +183,6 @@ export const Cart = () => {
       );
     }
     setCouponCode("");
-
-    // const matched = coupons.find(
-    //   (coupon) =>
-    //     coupon?.code?.toUpperCase() === code &&
-    //     coupon?.active
-    // );
-
-    // if (!matched) {
-    //   addNotification(
-    //     "error",
-    //     "Coupon code is invalid or has expired."
-    //   );
-    //   return;
-    // }
-
-    // const minimumOrder = Number(matched.minOrder ?? 0);
-
-    // if (minimumOrder > 0 && subtotal < minimumOrder) {
-    //   addNotification(
-    //     "error",
-    //     `This coupon requires a minimum purchase of ₹${minimumOrder.toLocaleString(
-    //       "en-IN"
-    //     )}.`
-    //   );
-    //   return;
-    // }
-
-    // setActiveCoupon(code);
-    // setCouponCode("");
-
-    // addNotification(
-    //   "success",
-    //   `Voucher applied: ${matched.description}`
-    // );
   };
 
   /*
@@ -320,18 +268,17 @@ export const Cart = () => {
   if (normalizedItems.length === 0) {
     return (
       <div className="max-w-xl mx-auto px-4 py-24 text-center space-y-6">
-        <div className="w-20 h-20 rounded-full bg-gold-50 dark:bg-stone-900 flex items-center justify-center text-gold-600 mx-auto border border-gold-150">
+        <div className="w-20 h-20 rounded-full bg-gold-50 dark:bg-stone-900 flex items-center justify-center text-gold-600 mx-auto border border-gold-100">
           <ShoppingBag className="w-10 h-10 text-gold-600" />
         </div>
 
         <div className="space-y-2">
           <h1 className="font-serif text-2xl font-bold dark:text-stone-100">
-            Your Sieve of Treasures is Empty
+            Your cart is empty
           </h1>
 
           <p className="text-stone-400 text-xs leading-relaxed max-w-sm mx-auto">
-            Explore our curated catalog of traditional enameled
-            jewels, handmade wooden looms, and brass statuettes.
+            Products you add will show up here.
           </p>
         </div>
 
@@ -386,7 +333,7 @@ export const Cart = () => {
                     <div className="w-20 h-20 rounded-xl overflow-hidden bg-stone-50 border border-stone-100 dark:border-stone-800 flex-shrink-0">
                       {image ? (
                         <img
-                          src={image}
+                          src={photo(image, 240)}
                           alt={product?.title || "Product"}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
@@ -407,7 +354,7 @@ export const Cart = () => {
                       )}
 
                       <Link
-                        to={`/product/${product?.id}`}
+                        to={`/product/${product?.id}${variant?.id ? `?option=${variant.id}` : ""}`}
                         className="font-serif font-bold text-stone-900 dark:text-stone-100 text-sm hover:text-gold-600 dark:hover:text-gold-400 transition-colors line-clamp-1"
                       >
                         {product?.title}
@@ -452,12 +399,12 @@ export const Cart = () => {
                           )
                         }
                         disabled={quantity <= 1}
-                        className="px-2 hover:bg-stone-150 dark:hover:bg-stone-900 text-stone-500 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="px-2 hover:bg-stone-100 dark:hover:bg-stone-900 text-stone-500 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         -
                       </button>
 
-                      <span className="w-8 text-center text-xs font-bold text-stone-800 dark:text-stone-250">
+                      <span className="w-8 text-center text-xs font-bold text-stone-800 dark:text-stone-200">
                         {quantity}
                       </span>
 
@@ -469,7 +416,7 @@ export const Cart = () => {
                             quantity + 1
                           )
                         }
-                        className="px-2 hover:bg-stone-150 dark:hover:bg-stone-900 text-stone-500 font-bold cursor-pointer"
+                        className="px-2 hover:bg-stone-100 dark:hover:bg-stone-900 text-stone-500 font-bold cursor-pointer"
                       >
                         +
                       </button>
@@ -509,7 +456,7 @@ export const Cart = () => {
             className="
               text-xs font-bold
               text-gold-600 dark:text-gold-400
-              hover:text-gold-850
+              hover:text-gold-800
               transition-colors
               uppercase tracking-wider
               inline-flex items-center gap-1
@@ -517,7 +464,7 @@ export const Cart = () => {
             "
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Continue Exploring Bazaar
+            Continue shopping
           </Link>
 
           {/* Right */}
@@ -526,7 +473,7 @@ export const Cart = () => {
             className="
               text-xs font-bold
               text-gold-600 dark:text-gold-400
-              hover:text-gold-850
+              hover:text-gold-800
               transition-colors
               uppercase tracking-wider
               inline-flex items-center gap-1
@@ -547,13 +494,13 @@ export const Cart = () => {
           <div className="bg-white dark:bg-stone-900 border border-stone-200/45 dark:border-stone-800 p-6 rounded-2xl shadow-sm space-y-6">
 
             <h2 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100 border-b border-stone-100 dark:border-stone-800 pb-3">
-              Honorary Receipt
+              Order summary
             </h2>
 
             <div className="space-y-3.5 text-xs">
 
               <div className="flex justify-between text-stone-500 dark:text-stone-400">
-                <span>Antiquity Subtotal</span>
+                <span>Subtotal</span>
                 <span>
                   ₹{subtotal.toLocaleString("en-IN")}
                 </span>
@@ -561,15 +508,24 @@ export const Cart = () => {
 
               {cart[0]?.summary?.discount > 0 && (
                 <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
-                  <span> 
-                    Discount ({cart[0]?.summary?.coupon?.code})  <Trash2 onClick={handleCouponRemove} className="h-3.5" ></Trash2>
+                  <span className="flex items-center gap-1">
+                    Discount ({cart[0]?.summary?.coupon?.code})
+                    <button type="button" onClick={handleCouponRemove} aria-label="Remove coupon" className="p-0.5 rounded hover:bg-black/5">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </span>
-                  
                   <span>
-                    -₹{cart[0]?.summary?.discount.toLocaleString("en-IN")} 
+                    -₹{cart[0]?.summary?.discount.toLocaleString("en-IN")}
                   </span>
                 </div>
-            )}
+              )}
+              {/* A coupon that stopped qualifying (e.g. items removed below its minimum) */}
+              {cart[0]?.summary?.coupon?.issue && (
+                <div className="flex items-start justify-between gap-2 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 text-[11px] text-amber-800 dark:text-amber-300">
+                  <span>Coupon {cart[0].summary.coupon.code}: {cart[0].summary.coupon.issue}</span>
+                  <button type="button" onClick={handleCouponRemove} className="font-semibold underline shrink-0">Remove</button>
+                </div>
+              )}
 
               <div className="flex justify-between text-stone-500 dark:text-stone-400">
                 <span>Shipping charges</span>
@@ -605,7 +561,7 @@ export const Cart = () => {
 
             <h4 className="font-serif font-bold text-stone-900 dark:text-stone-100 text-sm flex items-center gap-2">
               <Ticket className="w-4 h-4 text-gold-600" />
-              Apply Loyal Voucher
+              Coupon code
             </h4>
 
             <form
@@ -619,50 +575,17 @@ export const Cart = () => {
                 onChange={(e) =>
                   setCouponCode(e.target.value)
                 }
-                className="px-3 py-2 text-xs rounded-lg border border-stone-250 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 focus:outline-none uppercase w-full font-bold"
+                className="px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 focus:outline-none uppercase w-full font-bold"
               />
 
               <button
                 type="submit"
-                className="px-4 py-2 bg-stone-950 dark:bg-stone-800 text-white rounded-lg text-xs font-bold hover:bg-stone-850 cursor-pointer"
+                className="px-4 py-2 bg-stone-950 dark:bg-stone-800 text-white rounded-lg text-xs font-bold hover:bg-stone-800 cursor-pointer"
               >
                 Apply
               </button>
             </form>
 
-            {/* <div className="space-y-1.5 pt-2 font-sans">
-
-              <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">
-                Available Codes
-              </span>
-
-              <ul className="text-[10px] text-stone-500 space-y-1">
-                <li>
-                  🎯{" "}
-                  <strong className="text-gold-600 dark:text-gold-400">
-                    WELCOME1000
-                  </strong>
-                  : Flat ₹1000 Off (on orders &gt; ₹10k)
-                </li>
-
-                <li>
-                  🎯{" "}
-                  <strong className="text-gold-600 dark:text-gold-400">
-                    FESTIVE15
-                  </strong>
-                  : 15% Off (on orders &gt; ₹5k)
-                </li>
-
-                <li>
-                  🎯{" "}
-                  <strong className="text-gold-600 dark:text-gold-400">
-                    GOLDENHOUR
-                  </strong>
-                  : 10% Off on everything
-                </li>
-              </ul>
-
-            </div> */}
           </div>
 
         </div>

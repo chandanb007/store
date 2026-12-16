@@ -11,7 +11,7 @@ import {
   CirclePlus,
 } from "lucide-react";
 
-import ImageUploader from "../product/imageUploader";
+import ImageUploader from "./ImageUploader.jsx";
 const AddProductTemp = ({
   editingProduct,
   handleFormSubmit,
@@ -28,7 +28,8 @@ const AddProductTemp = ({
   setNewPrimaryImages,
   setDeletedVariantIds,
   setPrimaryProductMediaId,
-  setDeletedVariantAttributes
+  setDeletedVariantAttributes,
+  isSaving = false,
 }) => {
   const updateVariant = (variantIndex, field, value) => {
     setFormState((prev) => {
@@ -50,17 +51,21 @@ const AddProductTemp = ({
     field,
     value,
   ) => {
-    setFormState((prev) => {
-      const variants = [...prev.variants];
-      variants[variantIndex].attributes[attributeIndex] = {
-        ...variants[variantIndex].attributes[attributeIndex],
-        [field]: value,
-      };
-      return {
-        ...prev,
-        variants,
-      };
-    });
+    // Copy the variant and its attribute list instead of changing them in
+    // place, so React sees the change and other forms never share it.
+    setFormState((prev) => ({
+      ...prev,
+      variants: prev.variants.map((variant, index) =>
+        index !== variantIndex
+          ? variant
+          : {
+              ...variant,
+              attributes: variant.attributes.map((attribute, i) =>
+                i === attributeIndex ? { ...attribute, [field]: value } : attribute,
+              ),
+            },
+      ),
+    }));
   };
   const addAttributeToVariant = (variantIndex) => {
     setFormState((prev) => ({
@@ -83,7 +88,6 @@ const AddProductTemp = ({
     }));
   };
   const removeAttribute = (variantIndex,attributeIndex,attributeId) => {
-    debugger;
     if (attributeId) {
       setDeletedVariantAttributes((ids) => [...ids, attributeId]);
     }
@@ -116,16 +120,6 @@ const AddProductTemp = ({
       };
     });
   };
-  const handlePrimaryImageChange = (e) => {
-    const file = e.target.files[0];
-
-    if (!file) return;
-
-    setFormState((prev) => ({
-      ...prev,
-      image: file,
-    }));
-  };
   const setPrimaryImage = (imageIndex) => {
     setFormState((prev) => ({
       ...prev,
@@ -138,6 +132,24 @@ const AddProductTemp = ({
       formState.images[imageIndex].productMediaId ?? null,
     );
   };
+  // When the primary image is removed, show the first saved image as the
+  // new primary (the server makes the same choice).
+  const handleProductImagesChange = (images) => {
+    let next = images;
+    if (!next.some((image) => image.isPrimary)) {
+      const firstSaved = next.findIndex((image) => image.isExisting);
+      next = next.map((image, index) =>
+        image.isExisting ? { ...image, isPrimary: index === firstSaved } : image,
+      );
+      setPrimaryProductMediaId(next[firstSaved]?.productMediaId ?? null);
+    }
+    setNewPrimaryImages((prev) => ({ ...prev, images: next }));
+    setFormState((prev) => ({ ...prev, images: next }));
+  };
+  // Deleted categories can't take new products.
+  const categoryOptions = (categories?.categories ?? []).filter(
+    (c) => !c.deletedAt || String(c.id) === String(formState.categoryId),
+  );
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
@@ -164,19 +176,19 @@ const AddProductTemp = ({
         </button>
 
         {/* Header */}
-        <div className="p-6 border-b border-stone-150 dark:border-stone-850 bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-101">
+        <div className="p-6 border-b border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100">
           <h2 className="font-serif text-lg font-bold flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-gold-600" />
             {editingProduct
-              ? "Update Antiquity Ledger"
-              : "Acquire New Antiquity"}
+              ? "Edit product"
+              : "Add product"}
           </h2>
         </div>
 
         {/* Form */}
         <form
           onSubmit={handleFormSubmit}
-          className="p-6 sm:p-8 space-y-5 text-xs font-semibold text-stone-505 dark:text-stone-400"
+          className="p-6 sm:p-8 space-y-5 text-xs font-semibold text-stone-500 dark:text-stone-400"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Title */}
@@ -189,22 +201,21 @@ const AddProductTemp = ({
                 onChange={(e) =>
                   setFormState({ ...formState, title: e.target.value })
                 }
-                placeholder="e.g. Royal Kundan Pearl Jhumkas Set"
+                placeholder="e.g. Cotton shirt"
                 className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-950 dark:text-stone-100"
               />
             </div>
             <div className="space-y-1">
               <label>Description *</label>
               <textarea
-                type="text"
+                required
+                value={formState.description}
                 onChange={(e) =>
                   setFormState({ ...formState, description: e.target.value })
                 }
-                placeholder="e.g. Royal Kundan Pearl Jhumkas Set"
+                placeholder="e.g. Cotton shirt"
                 className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-950 dark:text-stone-100"
-              >
-                {formState.description}
-              </textarea>
+              />
             </div>
             {/* Categories */}
             <div className="space-y-1">
@@ -218,7 +229,7 @@ const AddProductTemp = ({
                 className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-950 dark:text-stone-100 focus:outline-none"
               >
                 <option value="">Select Category</option>
-                {categories?.categories?.map((c) => (
+                {categoryOptions.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -235,7 +246,6 @@ const AddProductTemp = ({
                 }
                 className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-950 dark:text-stone-100 focus:outline-none"
               >
-                <option value="">Select Status</option>
                 <option key="true" value="true">Active</option>
                 <option key="false" value="false">Inactive</option>
                 
@@ -249,16 +259,7 @@ const AddProductTemp = ({
                 setDeletedProductMediaIds={setDeletedProductMediaIds}
                 images={formState.images}
                 multiple={true}
-                onChange={(images) => {
-                  setNewPrimaryImages((prev) => ({
-                    ...prev,
-                    images,
-                  }));
-                  setFormState((prev) => ({
-                    ...prev,
-                    images,
-                  }));
-                }}
+                onChange={handleProductImagesChange}
               />
             </div>
             <div className="sm:col-span-2 p-5">
@@ -283,7 +284,10 @@ const AddProductTemp = ({
               </div>
               {formState.variants.map((variant, index) => {
                 return (
-                  <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-2">
+                  <div
+                    key={variant.id ?? `new-${index}`}
+                    className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-2"
+                  >
                     <div className="col-span-1 flex justify-start">
                       <span>#{index + 1} </span>
                     </div>
@@ -302,7 +306,7 @@ const AddProductTemp = ({
                         ""
                       )}
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-6 gap-4 p-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-6 gap-4 p-2">
                       <div className="space-y-2">
                         <label>SKU *</label>
                         <input
@@ -321,19 +325,23 @@ const AddProductTemp = ({
                         <input
                           type="number"
                           required
+                          min="1"
+                          step="1"
                           value={variant.price}
                           onChange={(e) =>
                             updateVariant(index, "price", e.target.value)
                           }
-                          placeholder="e.g. 999.50"
+                          placeholder="e.g. 999"
                           className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-950 dark:text-stone-100"
                         />
                       </div>
                       <div className="space-y-2">
-                        <label>Discounted Price *</label>
+                        <label>Discounted Price</label>
                         <input
                           type="number"
-                          required
+                          min="1"
+                          step="1"
+                          max={variant.price || undefined}
                           value={variant.discountedPrice}
                           onChange={(e) =>
                             updateVariant(
@@ -342,7 +350,7 @@ const AddProductTemp = ({
                               e.target.value,
                             )
                           }
-                          placeholder="e.g. 999.50"
+                          placeholder="Leave empty for no discount"
                           className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-950 dark:text-stone-100"
                         />
                       </div>
@@ -351,6 +359,8 @@ const AddProductTemp = ({
                         <input
                           type="number"
                           required
+                          min="0"
+                          step="1"
                           value={variant.qty}
                           onChange={(e) =>
                             updateVariant(index, "qty", e.target.value)
@@ -363,7 +373,6 @@ const AddProductTemp = ({
                         <label>Material</label>
                         <input
                           type="text"
-                          required
                           value={variant.material}
                           onChange={(e) =>
                             updateVariant(index, "material", e.target.value)
@@ -376,7 +385,6 @@ const AddProductTemp = ({
                         <label>Style</label>
                         <input
                           type="text"
-                          required
                           value={variant.style}
                           onChange={(e) =>
                             updateVariant(index, "style", e.target.value)
@@ -387,10 +395,12 @@ const AddProductTemp = ({
                       </div>
                     </div>
                     <hr />
-                    {console.log(variant.attributes)}
                     {variant.attributes.map((attribute, attributeIndex) => {
                       return (
-                        <div className="space-y-2">
+                        <div
+                          key={attribute.id ?? `new-${attributeIndex}`}
+                          className="space-y-2"
+                        >
                           <div
                             className={`grid grid-cols-12 gap-3 items-end  dark:border-stone-800 rounded-xl ${attributeIndex > 0 ? "pt-0" : ""} p-4`}
                           >
@@ -525,7 +535,7 @@ const AddProductTemp = ({
                   }
                   className={`py-2 px-3.5 rounded-xl border font-bold flex items-center justify-center gap-1 cursor-pointer transition-all ${
                     formState.isFeatured
-                      ? "bg-emerald-50 border-emerald-500 text-emerald-805 dark:bg-emerald-955/20 border-emerald-505 dark:text-emerald-250"
+                      ? "bg-emerald-50 border-emerald-500 text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-200"
                       : "border-stone-200 text-stone-400"
                   }`}
                 >
@@ -545,7 +555,7 @@ const AddProductTemp = ({
                   }
                   className={`py-2 px-3.5 rounded-xl border font-bold flex items-center justify-center gap-1 cursor-pointer transition-all ${
                     formState.isTrending
-                      ? "bg-sky-50 border-sky-500 text-sky-805 dark:bg-sky-955/20 border-sky-505 dark:text-sky-250"
+                      ? "bg-sky-50 border-sky-500 text-sky-800 dark:bg-sky-950/20 dark:text-sky-200"
                       : "border-stone-200 text-stone-400"
                   }`}
                 >
@@ -565,7 +575,7 @@ const AddProductTemp = ({
                   }
                   className={`py-2 px-3.5 rounded-xl border font-bold flex items-center justify-center gap-1 cursor-pointer transition-all ${
                     formState.isBestSeller
-                      ? "bg-amber-50 border-amber-555 text-amber-805 dark:bg-amber-955/20 border-amber-505 dark:text-amber-250"
+                      ? "bg-amber-50 border-amber-600 text-amber-800 dark:bg-amber-950/20 dark:text-amber-200"
                       : "border-stone-200 text-stone-400"
                   }`}
                 >
@@ -586,15 +596,16 @@ const AddProductTemp = ({
                 setIsAddOpen(false);
                 setEditingProduct(null);
               }}
-              className="px-4 py-2.5 border border-stone-200 dark:border-stone-804 rounded-lg hover:bg-stone-50 text-stone-701 cursor-pointer"
+              className="px-4 py-2.5 border border-stone-200 dark:border-stone-800 rounded-lg hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-stone-950 dark:bg-gold-505 dark:text-stone-950 text-white font-bold rounded-lg shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer"
+              disabled={isSaving}
+              className="px-5 py-2.5 bg-stone-950 dark:bg-gold-500 dark:text-stone-950 text-white font-bold rounded-lg shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
             >
-              Save Entry Chronicle
+              {isSaving ? "Saving..." : "Save Entry Chronicle"}
             </button>
           </div>
         </form>

@@ -1,1794 +1,502 @@
-
-import React,{ useEffect,useMemo,useState } from "react";
-import { useNavigate,Link } from "react-router-dom";
-import { useApp } from "../contexts/AppContext.jsx";
+import React,{ useCallback,useEffect,useMemo,useRef,useState } from "react";
+import { photo } from "../utils/photo.js";
+import { Link,useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  MapPin,
+  Plus,
+  Pencil,
+  Trash2,
+  Star,
+  Banknote,
   CreditCard,
   ShieldCheck,
-  ShoppingBag,
-  Sparkles,
   Truck,
-  CheckCircle,
-  Gift,
-  Banknote,House,Building,Landmark,Trash2
+  AlertTriangle,
+  Loader2,
+  Check,
+  Package,
+  Tag,
+  LogIn,
+  RefreshCw,
+  X,
 } from "lucide-react";
-import { motion,AnimatePresence } from "motion/react";
+import { useApp } from "../contexts/AppContext.jsx";
+import * as checkoutService from "../services/public/checkoutService.js";
+import * as addressService from "../services/public/addressService.js";
+import { AddressForm,MAX_ADDRESSES,addressToForm } from "../components/AddressForm.jsx";
+
+const rupees = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
+
+/* ------------------------------------------------------------- Small parts */
+
+const Step = ({ number,title,done,children,aside }) => (
+  <section className="bg-white dark:bg-stone-900/70 border border-stone-200 dark:border-stone-800 rounded-2xl p-5 sm:p-6">
+    <div className="flex items-center justify-between gap-3 mb-4">
+      <h2 className="flex items-center gap-3 font-serif text-lg font-bold text-stone-900 dark:text-stone-100">
+        <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${done ? "bg-emerald-600 text-white" : "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"}`}>
+          {done ? <Check className="w-4 h-4" /> : number}
+        </span>
+        {title}
+      </h2>
+      {aside}
+    </div>
+    {children}
+  </section>
+);
+
+/* -------------------------------------------------------------------- Page */
 
 export const Checkout = () => {
   const {
-    cart,
-    gustCart,
-    clearCart,
-    addNotification,
     currentUser,
-    addresses,
-    addAddress,
-    deleteAddress,
-    makeAddressDefault,
+    gustCart,
+    addNotification,
     placeOrder,
-    orderNumber
+    removeCoupon,
+    getUserCart,
+    getUserAddresses,
   } = useApp();
-
   const navigate = useNavigate();
 
-  const [formState, setFormState] = useState({
-    type: "HOME",
-    label: "",
-    firstName: "",
-    lastName: "",
-    mobile: "",
-    address1: "",
-    address2: "",
-    city: "",
-    state: "",
-    country: "India",
-    postalCode: "",
-    isDefault: false,
-    paymentMethod: "COD"
-  });
-  const [selectedAddressId,setSelectedAddressId] = useState(null);
-  const [showNewAddressForm,setShowNewAddressForm] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSuccessOpen, setIsSuccessOpen] = useState(false);
-  const [generatedOrderId,setGeneratedOrderId] = useState("");
-  const handleAddressSelect = (address) => {
-    setSelectedAddressId(address.id);
-    setShowNewAddressForm(false);
+  const [data,setData] = useState(null); // cart summary from the server
+  const [loading,setLoading] = useState(true);
+  const [loadError,setLoadError] = useState("");
+  const [addresses,setAddresses] = useState([]);
+  const [selectedId,setSelectedId] = useState(null);
+  const [formMode,setFormMode] = useState(null); // null | "new" | address id being edited
+  const [savingAddress,setSavingAddress] = useState(false);
+  const [paymentMethod,setPaymentMethod] = useState("COD");
+  const [placing,setPlacing] = useState(false);
+  const [orderError,setOrderError] = useState("");
+  const placingRef = useRef(false);
 
-    setFormState((prev) => ({
-      ...prev,
-      label: address.label ?? "",
-      address1: address.address1 ?? "",
-      address2: address.address2 ?? "",
-      firstName: address.firstName ?? "",
-      lastName: address.lastName ?? "",
-      mobile: address.mobile ?? "",
-      city: address.city ?? "",
-      state: address.state ?? "",
-      postalCode: address.postalCode ?? "",
-    }));
-  };
-  const handleAddNewAddress = () => {
-    setSelectedAddressId(null);
-    if (showNewAddressForm == true) {
-      setShowNewAddressForm(false);
-    } else {
-      setShowNewAddressForm(true);
-      setFormState((prev) => ({
-        ...prev,
-        label: "",
-        firstName: "",
-        lastName: "",
-        isDefault: false,
-        mobile: "",
-        address1: "",
-        address2: "",
-        city: "",
-        state: "",
-        country: "India",
-        postalCode: "",
-      }));
-    }
+  const loadSummary = useCallback(async () => {
+    const response = await checkoutService.getCheckoutSummary();
+    setData(response.data.data);
+    return response.data.data;
+  },[]);
 
-  };
-  /*
-   * --------------------------------------------------
-   * CART
-   * --------------------------------------------------
-   */
-
-  const cartItems = useMemo(() => {
-    if (currentUser) {
-      return cart?.[0]?.items ?? [];
-    }
-
-    return gustCart ?? [];
-  },[currentUser,cart,gustCart]);
-
-  /*
-   * Normalize guest and logged-in cart structures.
-   */
-
-  const normalizedItems = useMemo(() => {
-    return cartItems.map((item) => {
-      const product = item?.product ?? {};
-
-      const variant = currentUser
-        ? item?.variant
-        : item?.selectedVariant;
-
-      const quantity = currentUser
-        ? Number(item?.qty ?? 0)
-        : Number(item?.quantity ?? 0);
-
-      const regularPrice = Number(
-        variant?.price ?? variant?.price ?? 0
-      );
-
-      const discountPrice = Number(
-        variant?.discountedPrice ?? 0
-      );
-
-      const sellingPrice =
-        discountPrice > 0 && discountPrice < regularPrice
-          ? discountPrice
-          : regularPrice;
-
-      const image =
-        variant?.image ??
-        product?.image ??
-        "";
-
-      return {
-        ...item,
-        product,
-        variant,
-        quantity,
-        regularPrice,
-        discountPrice,
-        sellingPrice,
-        image,
-      };
+  const loadAddresses = useCallback(async (preferId) => {
+    const response = await addressService.getUserAddresses();
+    const list = response.data.data ?? [];
+    setAddresses(list);
+    setSelectedId((current) => {
+      const keep = [preferId,current].find((id) => id && list.some((a) => a.id === id));
+      return keep ?? list.find((a) => a.isDefault)?.id ?? list[0]?.id ?? null;
     });
-  },[cartItems,currentUser]);
-
-  /*
-   * --------------------------------------------------
-   * PRICE CALCULATIONS
-   * --------------------------------------------------
-   */
-
-  const subtotal = useMemo(() => {
-    return normalizedItems.reduce(
-      (total,item) =>
-        total +
-        item.sellingPrice * item.quantity,
-      0
-    );
-  },[normalizedItems]);
-
-  /*
-   * Cart API may already provide a coupon discount.
-   * Use it ONCE instead of subtracting it inside
-   * every cart item.
-   */
-  const couponData = useMemo(() => {
-    if (!currentUser) {
-      return 0;
-    }
-    return cart?.[0]?.summary?.coupon ?? [];    
-  },[currentUser,cart]);
-
-  const couponDiscount = useMemo(() => {
-    if (!currentUser) {
-      return 0;
-    }
-
-    return Number(
-      cart?.[0]?.summary?.discount ?? 0
-    );
-  },[currentUser,cart]);
-
-  const deliveryCost = useMemo(() => {
-    if (currentUser) {
-      return Number(
-        cart?.[0]?.summary?.shipping ?? 0
-      );
-    }
-    return formState.deliveryMethod === "express"
-      ? 350
-      : 150;
-  },[formState.deliveryMethod]);
-
-  const giftWrapCost = formState.giftWrap ? 250 : 0;
-
-  const cartTotal = useMemo(() => {
-    return Math.max(
-      0,
-      subtotal -
-      couponDiscount +
-      deliveryCost +
-      giftWrapCost
-    );
-  },[
-    subtotal,
-    couponDiscount,
-    deliveryCost,
-    giftWrapCost,
-  ]);
-
-  /*
-   * --------------------------------------------------
-   * EMPTY CART
-   * --------------------------------------------------
-   */
+    if (!list.length) setFormMode("new");
+    return list;
+  },[]);
 
   useEffect(() => {
-    console.log("orderNumber ::",orderNumber);
-
-    if (orderNumber) {
-      navigate(`/success/${orderNumber}`,{ replace: true });
-    } else if (normalizedItems.length === 0) {
-      navigate("/shop",{ replace: true });
-    }
-  },[orderNumber,normalizedItems.length,navigate]);
-
-  /*
-   * --------------------------------------------------
-   * INPUT HANDLERS
-   * --------------------------------------------------
-   */
-
-  const handleInputChange = (e) => {
-   const { name,value,type,checked } = e.target;
-
-   setFormState((prev) => ({
-     ...prev,
-     [name]: type === "checkbox" ? checked : value,
-   }));
- };
-
-  const handleCheckboxChange = (e) => {
-    const { name, checked } = e.target;
-
-    setFormState((prev) => ({
-      ...prev,
-      [name]: checked,
-    }));
-  };
-
-  /*
-   * --------------------------------------------------
-   * PAYMENT METHOD
-   * --------------------------------------------------
-   */
-
-  const handlePaymentMethodChange = (method) => {
-    setFormState((prev) => ({
-      ...prev,
-      paymentMethod: method,
-
-      // Clear card data when switching to COD.
-      ...(method === "COD"
-        ? {
-          cardName: "",
-          cardNumber: "",
-          cardExpiry: "",
-          cardCVV: "",
-        }
-        : {}),
-    }));
-  };
-
-  /*
-   * --------------------------------------------------
-   * FORM VALIDATION
-   * --------------------------------------------------
-   */
-
-  const validateForm = () => {
-    if (!formState.firstName.trim()) {
-      addNotification(
-        "error",
-        "Please enter your first name."
-      );
-      return false;
-    }
-    if (!formState.mobile.trim()) {
-      addNotification(
-        "error",
-        "Please enter your mobile number."
-      );
-      return false;
-    }
-
-    if (!formState.address1.trim()) {
-      addNotification(
-        "error",
-        "Please enter your delivery address1."
-      );
-      return false;
-    }
-    if (!formState.address2.trim()) {
-      addNotification(
-        "error",
-        "Please enter your delivery address 2."
-      );
-      return false;
-    }
-
-    if (!formState.city.trim()) {
-      addNotification(
-        "error",
-        "Please enter your city."
-      );
-      return false;
-    }
-
-    if (!formState.state.trim()) {
-      addNotification(
-        "error",
-        "Please enter your state."
-      );
-      return false;
-    }
-
-    if (!formState.postalCode.trim()) {
-      addNotification(
-        "error",
-        "Please enter your PIN code."
-      );
-      return false;
-    }
-
-    /*
-     * Card validation only for online payment.
-     */
-
-    if (formState.paymentMethod === "online") {
-      if (!formState.cardName.trim()) {
-        addNotification(
-          "error",
-          "Please enter the name on your card."
-        );
-        return false;
-      }
-
-      if (!formState.cardNumber.trim()) {
-        addNotification(
-          "error",
-          "Please enter your card number."
-        );
-        return false;
-      }
-
-      if (!formState.cardExpiry.trim()) {
-        addNotification(
-          "error",
-          "Please enter your card expiry date."
-        );
-        return false;
-      }
-
-      if (!formState.cardCVV.trim()) {
-        addNotification(
-          "error",
-          "Please enter your CVV."
-        );
-        return false;
-      }
-    }
-
-    return true;
-  };
-
-  /*
-   * --------------------------------------------------
-   * SUBMIT ORDER
-   * --------------------------------------------------
-   */
-  const handleOrderPlace = async(e) => {
-    e.preventDefault();
-    const orderData = {
-      addressId: selectedAddressId,
-      paymentMethod: formState.paymentMethod,
-      giftWrap: formState.giftWrap,
-      giftMessage: formState.giftMessage,
-    }
-    await placeOrder(orderData);
-   
-  }
- 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    if (normalizedItems.length === 0) {
-      addNotification(
-        "error",
-        "Your cart is empty."
-      );
+    if (!currentUser) {
+      setLoading(false);
       return;
     }
+    setLoading(true);
+    setLoadError("");
+    Promise.all([loadSummary(),loadAddresses()])
+      .catch((error) => setLoadError(error.response?.data?.message || "We couldn't load your cart. Check your connection and try again."))
+      .finally(() => setLoading(false));
+  },[currentUser?.id]);
 
-    if (!validateForm()) {
-      return;
-    }
+  /* ----------------------------------------------------------- Addresses */
 
-    setIsSubmitting(true);
-
+  const saveAddress = async (form) => {
+    setSavingAddress(true);
     try {
-      /*
-       * Replace this with your actual order API.
-       *
-       * Example payload:
-       */
-
-      const orderPayload = {
-        customer: {
-          name: formState.firstName.trim(),
-          mobile: formState.mobile.trim(),
-        },
-
-        shippingAddress: {
-          address: formState.address1.trim() + ", " + formState.address1.trim(),
-          city: formState.city.trim(),
-          state: formState.state.trim(),
-          postalCode: formState.postalCode.trim(),
-        },
-
-        paymentMethod:
-          formState.paymentMethod,
-
-        deliveryMethod:
-          formState.deliveryMethod,
-
-        giftWrap: formState.giftWrap,
-
-        giftMessage:
-          formState.giftWrap
-            ? formState.giftMessage.trim()
-            : "",
-
-        items: normalizedItems.map(
-          (item) => ({
-            productId: item.product?.id,
-            variantId: item.variant?.id ?? null,
-            quantity: item.quantity,
-            price: item.sellingPrice,
-          })
-        ),
-
-        pricing: {
-          subtotal,
-          discount: couponDiscount,
-          delivery: deliveryCost,
-          giftWrap: giftWrapCost,
-          total: cartTotal,
-        },
-      };
-
-      console.log("Order payload:",orderPayload);
-
-      /*
-       * Temporary simulation.
-       *
-       * Replace this section with:
-       *
-       * await orderService.createOrder(orderPayload);
-       */
-
-      await new Promise((resolve) =>
-        setTimeout(resolve,1200)
-      );
-
-      const orderNum =
-        "HT-" +
-        Math.floor(
-          100000 +
-          Math.random() * 900000
-        );
-
-      setGeneratedOrderId(orderNum);
-
-      clearCart();
-
-      addNotification(
-        "success",
-        formState.paymentMethod === "COD"
-          ? "Order placed successfully. Pay when your order arrives."
-          : "Order placed successfully."
-      );
-
-      setIsSuccessOpen(true);
+      const response = formMode === "new"
+        ? await addressService.addAddress(form)
+        : await addressService.updateAddress(formMode,form);
+      const saved = response.data.data;
+      await loadAddresses(saved.id);
+      setSelectedId(saved.id);
+      setFormMode(null);
+      getUserAddresses?.();
+      addNotification("success",formMode === "new" ? "Address saved." : "Address updated.");
     } catch (error) {
-      console.error(
-        "Checkout error:",
-        error
-      );
-
-      addNotification(
-        "error",
-        "Unable to place your order. Please try again."
-      );
+      addNotification("error",error.response?.data?.message || "We couldn't save the address.");
     } finally {
-      setIsSubmitting(false);
+      setSavingAddress(false);
     }
   };
 
-  /*
-   * --------------------------------------------------
-   * PAYMENT LABEL
-   * --------------------------------------------------
-   */
-
-  const paymentButtonText =
-    formState.paymentMethod === "COD"
-      ? `Place COD Order (₹${cartTotal.toLocaleString(
-        "en-IN"
-      )})`
-      : `Pay Securely (₹${cartTotal.toLocaleString(
-        "en-IN"
-      )})`;
-
-  /*
-   * --------------------------------------------------
-   * RENDER
-   * --------------------------------------------------
-   */
-  const handleAddAddress = async (e) => {
-    e.preventDefault()
-    const addressData = {
-      label: formState.label,
-      firstName : formState.firstName,
-      lastName : formState.lastName,
-      address1 : formState.address1,
-      address2 : formState.address2,
-      city : formState.city,
-      state : formState.state,
-      country : formState.country,
-      postalCode : formState.postalCode,
-      mobile : formState.mobile,
-      isDefault: formState.isDefault,
-      type: formState.type,
-    }
-    addAddress(addressData);
-    setShowNewAddressForm(false);
-  }
-  const handleDeleteAddress = async (addressId) => {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this address?"
-    );
-
-    if (!confirmed) return;
-
+  const removeAddress = async (address) => {
+    if (!window.confirm(`Delete the address for ${address.firstName} in ${address.city}?`)) return;
     try {
-      await deleteAddress(addressId);
+      await addressService.deleteAddress(address.id);
+      await loadAddresses();
+      getUserAddresses?.();
+      addNotification("info","Address deleted.");
     } catch (error) {
-      console.error("Failed to delete address:",error);
-      setError(error.message);
+      addNotification("error",error.response?.data?.message || "We couldn't delete the address.");
     }
   };
-  const handleMakeDefault = async (addressId) => {
-    await makeAddressDefault(addressId);
-  }
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 font-sans text-stone-850 dark:text-stone-100">
 
-      {/* Breadcrumb */}
-      <div className="flex items-center justify-between mb-8">
+  const makeDefault = async (address) => {
+    try {
+      await addressService.updateAddress(address.id,{ isDefault: true });
+      await loadAddresses(address.id);
+      getUserAddresses?.();
+    } catch (error) {
+      addNotification("error",error.response?.data?.message || "We couldn't change the default address.");
+    }
+  };
 
-        <Link
-          to="/cart"
-          className="flex items-center gap-2 text-stone-500 hover:text-maroon-600 dark:hover:text-gold-400 text-xs font-bold uppercase tracking-widest transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Cart
-        </Link>
+  /* -------------------------------------------------------------- Coupon */
 
-        <span className="text-[11px] font-bold text-gold-600 tracking-[0.2em] uppercase">
-          Secure Checkout
-        </span>
+  const dropCoupon = async () => {
+    await removeCoupon();
+    await loadSummary();
+    getUserCart?.();
+  };
 
+  /* --------------------------------------------------------------- Order */
+
+  const summary = data?.summary;
+  const items = data?.items ?? [];
+  const selectedAddress = addresses.find((a) => a.id === selectedId);
+  const itemIssues = items.filter((item) => item.issue);
+  const couponIssue = summary?.coupon?.issue;
+
+  // Why the button is off, shown under it.
+  const blocker = !items.length
+    ? "Your cart is empty."
+    : itemIssues.length
+      ? "Some items can't be ordered as they are. Update your cart."
+      : couponIssue
+        ? "Remove the coupon that no longer applies, or update your cart."
+        : !selectedAddress
+          ? "Add or choose a delivery address."
+          : formMode !== null
+            ? "Save or cancel the address you're editing."
+            : null;
+
+  const submitOrder = async () => {
+    if (placingRef.current || blocker) return;
+    placingRef.current = true; // blocks a second click before the re-render
+    setPlacing(true);
+    setOrderError("");
+    const result = await placeOrder({
+      addressId: selectedId,
+      paymentMethod,
+      expectedTotal: summary.grandTotal,
+    });
+    if (result?.orderNumber) {
+      navigate(`/success/${result.orderNumber}`,{ replace: true });
+      return;
+    }
+    setOrderError(result?.error ?? "We couldn't place your order.");
+    // Prices, stock or the coupon may have changed: show the current state.
+    try {
+      await loadSummary();
+      await loadAddresses();
+    } catch {
+      /* keep what is on screen */
+    }
+    placingRef.current = false;
+    setPlacing(false);
+  };
+
+  const guestCount = useMemo(
+    () => (gustCart ?? []).reduce((count,item) => count + (Number(item.quantity) || 0),0),
+    [gustCart],
+  );
+
+  /* ----------------------------------------------------------- Rendering */
+
+  if (!currentUser) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-5">
+        <LogIn className="w-10 h-10 mx-auto text-gold-600" />
+        <h1 className="font-serif text-2xl font-bold text-stone-900 dark:text-stone-100">Sign in to check out</h1>
+        <p className="text-sm text-stone-500 dark:text-stone-400">
+          {guestCount
+            ? `Your ${guestCount} item${guestCount === 1 ? " stays" : "s stay"} in your cart: they'll be added to your account when you sign in.`
+            : "Sign in to see your cart and place an order."}
+        </p>
+        <div className="flex justify-center gap-3">
+          <Link to="/account?next=/checkout" className="px-5 py-2.5 rounded-xl bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 text-sm font-bold">
+            Sign in or create an account
+          </Link>
+          <Link to="/cart" className="px-5 py-2.5 rounded-xl border border-stone-300 dark:border-stone-700 text-sm font-semibold text-stone-700 dark:text-stone-200">
+            Back to cart
+          </Link>
+        </div>
       </div>
+    );
+  }
 
-      <h1 className="font-serif text-3xl font-bold text-stone-900 dark:text-white mb-2 leading-tight">
-        Complete Your Order
-      </h1>
+  if (loading) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 py-24 flex items-center justify-center gap-3 text-stone-500" aria-busy="true">
+        <Loader2 className="w-5 h-5 animate-spin" /> Loading checkout…
+      </div>
+    );
+  }
 
-      <p className="text-stone-500 dark:text-stone-400 text-xs mb-10 max-w-2xl">
-        Complete your order securely. Your handcrafted
-        items will be carefully packed and delivered to
-        your selected address.
-      </p>
+  if (loadError) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+        <AlertTriangle className="w-10 h-10 mx-auto text-amber-500" />
+        <p className="text-sm text-stone-600 dark:text-stone-300">{loadError}</p>
+        <button type="button" onClick={() => window.location.reload()} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-stone-300 text-sm font-semibold">
+          <RefreshCw className="w-4 h-4" /> Try again
+        </button>
+      </div>
+    );
+  }
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+  if (!items.length) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+        <Package className="w-10 h-10 mx-auto text-stone-300" />
+        <h1 className="font-serif text-2xl font-bold text-stone-900 dark:text-stone-100">Your cart is empty</h1>
+        <p className="text-sm text-stone-500">Add something you love, then come back to check out.</p>
+        <Link to="/shop" className="inline-block px-5 py-2.5 rounded-xl bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 text-sm font-bold">
+          Continue shopping
+        </Link>
+      </div>
+    );
+  }
 
-        {/* =====================================================
-            LEFT SIDE
-        ====================================================== */}
+  const canAddAddress = addresses.length < MAX_ADDRESSES;
 
-        <form
-          onSubmit={handleOrderPlace}
-          className="lg:col-span-7 space-y-6"
-        >
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-stone-800 dark:text-stone-100">
+      <div className="flex items-center justify-between mb-6">
+        <Link to="/cart" className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-stone-500 hover:text-stone-900 dark:hover:text-stone-200">
+          <ArrowLeft className="w-4 h-4" /> Back to cart
+        </Link>
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+          <ShieldCheck className="w-4 h-4" /> Secure checkout
+        </span>
+      </div>
+      <h1 className="font-serif text-3xl font-bold text-stone-900 dark:text-white mb-6">Checkout</h1>
 
-          {/* =====================================================
-              SHIPPING
-          ====================================================== */}
-
-          {/* =====================================================
-    SHIPPING / ADDRESS
-====================================================== */}
-
-          <div className="bg-white dark:bg-stone-900 border border-stone-200/60 dark:border-stone-800/60 rounded-2xl p-6 sm:p-8 shadow-sm">
-
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="font-serif text-lg font-bold text-[#4B0011] dark:text-gold-200 flex items-center gap-2">
-                <Truck className="w-5 h-5 text-gold-600" />
-                Shipping Address
-              </h2>
-
-              {currentUser && (
-                <span className="text-[10px] uppercase tracking-widest text-stone-400">
-                  Select an address
-                </span>
-              )}
-            </div>
-
-            {/* =====================================================
-      SAVED ADDRESSES
-  ====================================================== */}
-
-            {currentUser && (
-              <div className="space-y-3 mb-6">
-
-                {addresses?.length > 0 ? (
-                  addresses.map((address) => {
-                    const isSelected =
-                      selectedAddressId === address.id || addresses.length == 1 ? true : false;
-                    
-                    return (
-                      <div
-                        key={address.id}
-                        type="button"
-                        onClick={() => handleAddressSelect(address)}
-                        className={`w-full-75 m-2 text-left p-4 rounded-xl border transition-all cursor-pointer ${isSelected
-                            ? "border-[#D4AF37] bg-gold-100/10 dark:bg-gold-950/20"
-                            : "border-stone-200/60 dark:border-stone-800/60 hover:border-[#D4AF37]/50"
-                          }`}
-                      >
-                        <div className="flex items-start gap-3">
-
-                          {/* Radio */}
-                          <div className="pt-0.5">
-                            <div
-                              className={`w-4 h-4 rounded-full border flex items-center justify-center ${isSelected
-                                  ? "border-[#D4AF37]"
-                                  : "border-stone-300 dark:border-stone-600"
-                                }`}
-                            >
-                              {isSelected && (
-                                <div className="w-2 h-2 rounded-full bg-[#D4AF37]" />
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Address */}
-                          <div className="flex-1 min-w-0">
-
-                            <div className="flex items-center justify-between gap-3">
-                              <p className="flex items-center gap-2 font-semibold text-sm text-stone-900 dark:text-white">
-                                {address.type === "HOME" && <House className="w-4 h-4" />}
-                                {address.type === "OFFICE" && <Building className="w-4 h-4" />}
-                                {address.type === "OTHER" && <Landmark className="w-4 h-4" />}
-
-                                {address.label}
-                              </p>
-
-                              <div className="flex items-center gap-2">
-                                {address.isDefault ? (
-                                  <span className="text-[9px] uppercase tracking-wider font-bold text-gold-600 bg-gold-100/30 px-2 py-1 rounded-full">
-                                    Default
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMakeDefault(address.id)}
-                                    className="text-[9px] uppercase tracking-wider font-semibold text-stone-500 hover:text-gold-600 border border-stone-200 dark:border-stone-700 hover:border-gold-500 px-2 py-1 rounded-full transition-colors"
-                                  >
-                                    Make Default
-                                  </button>
-                                )}
-
-                                {/* Delete Address */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteAddress(address.id)}
-                                  className="p-1.5 rounded-lg text-stone-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
-                                  title="Delete Address"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </div>
-                            <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 capitalize">
-                              {address.firstName} {address.lastName}
-                            </p>
-                            <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 capitalize">
-                              {address.address1}, {address.address2}
-                            </p>
-                            <p className="text-xs text-stone-500 dark:text-stone-400">
-                              {address.city}, {address.state} - {address.postalCode}
-                            </p>
-
-                            <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-                              {address.mobile}
-                            </p>
-
-                          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7 space-y-5">
+          {/* 1. Address */}
+          <Step
+            number={1}
+            title="Delivery address"
+            done={Boolean(selectedAddress) && formMode === null}
+            aside={canAddAddress && formMode === null && addresses.length > 0 && (
+              <button type="button" onClick={() => setFormMode("new")} className="inline-flex items-center gap-1 text-xs font-semibold text-gold-700 dark:text-gold-400 hover:underline">
+                <Plus className="w-3.5 h-3.5" /> New address
+              </button>
+            )}
+          >
+            <div className="space-y-3" role="radiogroup" aria-label="Delivery address">
+              {addresses.map((address) =>
+                formMode === address.id ? (
+                  <AddressForm
+                    key={address.id}
+                    initial={addressToForm(address)}
+                    onSave={saveAddress}
+                    onCancel={() => setFormMode(null)}
+                    saving={savingAddress}
+                    submitLabel="Save and deliver here"
+                    canBeDefault={!address.isDefault}
+                  />
+                ) : (
+                  <div
+                    key={address.id}
+                    role="radio"
+                    aria-checked={selectedId === address.id}
+                    tabIndex={0}
+                    onClick={() => setSelectedId(address.id)}
+                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(),setSelectedId(address.id))}
+                    className={`relative p-4 rounded-xl border cursor-pointer transition ${selectedId === address.id ? "border-gold-500 ring-2 ring-gold-500/25 bg-gold-50 dark:bg-stone-950/40" : "border-stone-200 dark:border-stone-700 hover:border-stone-400"}`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span className={`mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 ${selectedId === address.id ? "border-gold-600 bg-gold-600 shadow-[inset_0_0_0_2px_white] dark:shadow-[inset_0_0_0_2px_#1c1917]" : "border-stone-400"}`} />
+                      <div className="min-w-0 flex-1 text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-stone-900 dark:text-stone-100">{[address.firstName,address.lastName].filter(Boolean).join(" ")}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                            {address.label || { HOME: "Home",OFFICE: "Work",OTHER: "Other" }[address.type] || address.type}
+                          </span>
+                          {address.isDefault && <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Default</span>}
+                        </div>
+                        <p className="mt-1 text-stone-600 dark:text-stone-300">
+                          {[address.address1,address.address2].filter(Boolean).join(", ")}, {address.city}, {address.state} {address.postalCode}
+                        </p>
+                        <p className="text-stone-500 text-xs mt-0.5">Phone {address.mobile}</p>
+                        <div className="flex flex-wrap gap-3 mt-2 text-xs font-semibold" onClick={(e) => e.stopPropagation()}>
+                          <button type="button" onClick={() => setFormMode(address.id)} className="inline-flex items-center gap-1 text-stone-600 dark:text-stone-300 hover:underline">
+                            <Pencil className="w-3 h-3" /> Edit
+                          </button>
+                          {!address.isDefault && (
+                            <button type="button" onClick={() => makeDefault(address)} className="inline-flex items-center gap-1 text-stone-600 dark:text-stone-300 hover:underline">
+                              <Star className="w-3 h-3" /> Make default
+                            </button>
+                          )}
+                          <button type="button" onClick={() => removeAddress(address)} className="inline-flex items-center gap-1 text-red-600 hover:underline">
+                            <Trash2 className="w-3 h-3" /> Delete
+                          </button>
                         </div>
                       </div>
-                    );
-                  })
-                ) : (
-                  <div className="p-4 rounded-xl border border-stone-200/60 dark:border-stone-800/60 bg-stone-50/50 dark:bg-stone-950/30 text-xs text-stone-500">
-                    You don't have any saved addresses yet.
-                  </div>
-                )}
-
-                {/* Add New Address */}
-                <button
-                  type="button"
-                  onClick={handleAddNewAddress}
-                  className={`w-full p-4 rounded-xl border border-dashed text-left transition-all cursor-pointer ${showNewAddressForm
-                      ? "border-[#D4AF37] bg-gold-100/10 dark:bg-gold-950/20"
-                      : "border-stone-200/60 dark:border-stone-800/60 hover:border-[#D4AF37]/50"
-                    }`}
-                >
-                  <div className="flex items-center gap-3">
-
-                    <div className="w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-950 flex items-center justify-center text-lg">
-                      {showNewAddressForm == true ? "-" : "+"}
-                    </div>
-
-                    <div>
-                      <p className="font-serif font-bold text-sm text-[#4B0011] dark:text-white">
-                        Add New Address
-                      </p>
-
-                      <p className="text-[10px] text-stone-400 mt-0.5">
-                        Use a different delivery address
-                      </p>
-                    </div>
-
-                  </div>
-                </button>
-
-              </div>
-            )}
-
-            {/* =====================================================
-      NEW ADDRESS FORM
-  ====================================================== */}
-
-            {(!currentUser || showNewAddressForm) && (
-              <div className="space-y-4">
-
-                {currentUser && (
-                  <div className="flex items-center justify-between pb-2">
-                    <p className="font-serif font-bold text-sm text-[#4B0011] dark:text-white">
-                      New Address
-                    </p>
-
-                    {currentUser?.addresses?.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowNewAddressForm(false);
-
-                          const selected = currentUser.addresses.find(
-                            (item) => item.id === selectedAddressId
-                          );
-
-                          if (selected) {
-                            handleAddressSelect(selected);
-                          }
-                        }}
-                        className="text-[10px] uppercase tracking-wider font-bold text-stone-400 hover:text-gold-600 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                <div className="space-y-6">
-
-                  {/* Address Type */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-stone-600 dark:text-stone-300">
-                      Address Type <span className="text-red-500">*</span>
-                    </label>
-
-                    <div className="grid grid-cols-3 gap-3">
-
-                      {[
-                        { value: "HOME",label: "Home",icon: <House className="w-4 h-4" /> },
-                        { value: "OFFICE",label: "Office",icon: <Building className="w-4 h-4" /> },
-                        { value: "OTHER",label: "Other",icon: <Landmark className="w-4 h-4" /> },
-                      ].map((type) => {
-                        const selected = formState.type === type.value;
-
-                        return (
-                          <label
-                            key={type.value}
-                            className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl border cursor-pointer transition-all ${selected
-                                ? "border-[#D4AF37] bg-gold-50/50 dark:bg-gold-950/20 text-[#8A6D1D] dark:text-gold-300"
-                                : "border-stone-200/60 dark:border-stone-800/60 hover:border-[#D4AF37]/50 text-stone-500 dark:text-stone-400"
-                              }`}
-                          >
-                            <input
-                              type="radio"
-                              name="type"
-                              value={type.value}
-                              checked={formState.type === type.value}
-                              onChange={handleInputChange}
-                              className="sr-only"
-                              required
-                            />
-
-                            {type.icon}
-
-                            <span className="text-xs font-semibold">
-                              {type.label}
-                            </span>
-                          </label>
-                        );
-                      })}
-
                     </div>
                   </div>
+                ),
+              )}
 
-
-                  {/* Address Label */}
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="label"
-                      className="block text-xs font-semibold text-stone-600 dark:text-stone-300"
-                    >
-                      Address Label <span className="text-red-500">*</span>
-                    </label>
-
-                    <input
-                      id="label"
-                      type="text"
-                      required
-                      name="label"
-                      value={formState.label}
-                      onChange={handleInputChange}
-                      placeholder="e.g. Home, Office, Parents' House"
-                      className="w-full px-3.5 py-3 text-sm border border-stone-200/60 dark:border-stone-800/60 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition"
-                    />
-                  </div>
-
-
-                  {/* Name */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-
-                    {/* First Name */}
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="firstName"
-                        className="block text-xs font-semibold text-stone-600 dark:text-stone-300"
-                      >
-                        First Name <span className="text-red-500">*</span>
-                      </label>
-
-                      <input
-                        id="firstName"
-                        type="text"
-                        required
-                        name="firstName"
-                        value={formState.firstName}
-                        onChange={handleInputChange}
-                        placeholder="First name"
-                        autoComplete="given-name"
-                        className="w-full px-3.5 py-3 text-sm border border-stone-200/60 dark:border-stone-800/60 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition"
-                      />
-                    </div>
-
-
-                    {/* Last Name */}
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="lastName"
-                        className="block text-xs font-semibold text-stone-600 dark:text-stone-300"
-                      >
-                        Last Name
-                      </label>
-
-                      <input
-                        id="lastName"
-                        type="text"
-                        name="lastName"
-                        value={formState.lastName}
-                        onChange={handleInputChange}
-                        placeholder="Last name"
-                        autoComplete="family-name"
-                        className="w-full px-3.5 py-3 text-sm border border-stone-200/60 dark:border-stone-800/60 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition"
-                      />
-                    </div>
-
-                  </div>
-
-
-                  {/* Phone */}
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="phone"
-                      className="block text-xs font-semibold text-stone-600 dark:text-stone-300"
-                    >
-                      Mobile Number <span className="text-red-500">*</span>
-                    </label>
-
-                    <input
-                      id="phone"
-                      type="tel"
-                      required
-                      name="mobile"
-                      value={formState.mobile}
-                      onChange={handleInputChange}
-                      placeholder="+91 98765 43210"
-                      autoComplete="tel"
-                      className="w-full px-3.5 py-3 text-sm border border-stone-200/60 dark:border-stone-800/60 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition"
-                    />
-                  </div>
-
-
-                  {/* Address */}
-                  <div className="space-y-4">
-
-                    <div>
-                      <label
-                        htmlFor="address1"
-                        className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1.5"
-                      >
-                        Address Line 1 <span className="text-red-500">*</span>
-                      </label>
-
-                      <input
-                        id="address1"
-                        type="text"
-                        required
-                        name="address1"
-                        value={formState.address1}
-                        onChange={handleInputChange}
-                        placeholder="House / Flat / Building / Street"
-                        autoComplete="address-line1"
-                        className="w-full px-3.5 py-3 text-sm border border-stone-200/60 dark:border-stone-800/60 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition"
-                      />
-                    </div>
-
-
-                    <div>
-                      <label
-                        htmlFor="address2"
-                        className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-1.5"
-                      >
-                        Address Line 2
-                        <span className="ml-1 text-[10px] font-normal text-stone-400">
-                          (Optional)
-                        </span>
-                      </label>
-
-                      <input
-                        id="address2"
-                        type="text"
-                        name="address2"
-                        value={formState.address2}
-                        onChange={handleInputChange}
-                        placeholder="Area / Landmark / Locality"
-                        autoComplete="address-line2"
-                        className="w-full px-3.5 py-3 text-sm border border-stone-200/60 dark:border-stone-800/60 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition"
-                      />
-                    </div>
-
-                  </div>
-
-
-                  {/* City / State / PIN */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-
-                    {/* City */}
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="city"
-                        className="block text-xs font-semibold text-stone-600 dark:text-stone-300"
-                      >
-                        City <span className="text-red-500">*</span>
-                      </label>
-
-                      <input
-                        id="city"
-                        type="text"
-                        required
-                        name="city"
-                        value={formState.city}
-                        onChange={handleInputChange}
-                        placeholder="City"
-                        autoComplete="address-level2"
-                        className="w-full px-3.5 py-3 text-sm border border-stone-200/60 dark:border-stone-800/60 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition"
-                      />
-                    </div>
-
-
-                    {/* State */}
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="state"
-                        className="block text-xs font-semibold text-stone-600 dark:text-stone-300"
-                      >
-                        State <span className="text-red-500">*</span>
-                      </label>
-
-                      <input
-                        id="state"
-                        type="text"
-                        required
-                        name="state"
-                        value={formState.state}
-                        onChange={handleInputChange}
-                        placeholder="State"
-                        autoComplete="address-level1"
-                        className="w-full px-3.5 py-3 text-sm border border-stone-200/60 dark:border-stone-800/60 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition"
-                      />
-                    </div>
-
-
-                    {/* PIN */}
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="postalCode"
-                        className="block text-xs font-semibold text-stone-600 dark:text-stone-300"
-                      >
-                        PIN Code <span className="text-red-500">*</span>
-                      </label>
-
-                      <input
-                        id="postalCode"
-                        type="text"
-                        required
-                        name="postalCode"
-                        value={formState.postalCode}
-                        onChange={handleInputChange}
-                        placeholder="201001"
-                        maxLength={6}
-                        inputMode="numeric"
-                        autoComplete="postal-code"
-                        className="w-full px-3.5 py-3 text-sm border border-stone-200/60 dark:border-stone-800/60 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition"
-                      />
-                    </div>
-
-                  </div>
-
-
-                  {/* Default Address */}
-                  <label className="flex items-center gap-3 cursor-pointer select-none">
-
-                    <input
-                      type="checkbox"
-                      name="isDefault"
-                      checked={formState.isDefault}
-                      onChange={handleInputChange}
-                      className="w-4 h-4 rounded border-stone-300 text-gold-600 focus:ring-gold-500"
-                    />
-
-                    <div>
-                      <p className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-                        Make this my default address
-                      </p>
-
-                      <p className="text-[10px] text-stone-400 mt-0.5">
-                        Use this address automatically for future orders
-                      </p>
-                    </div>
-
-                  </label>
-
-
-                  {/* Submit */}
-                  <div className="flex justify-end pt-2">
-
-                    <button
-                      type="button"
-                      onClick={
-                        handleAddAddress
-                      }
-                      className="w-full sm:w-auto min-w-[160px] px-8 py-3.5 rounded-xl bg-gold-500 hover:bg-gold-600 disabled:opacity-50 disabled:cursor-not-allowed hover:scale-[1.01] active:scale-95 text-stone-950 font-bold text-xs uppercase tracking-widest cursor-pointer shadow-md transition-all border border-[#D4AF37]/35"
-                    >
-                      Add Address
-                    </button>
-
-                  </div>
-
-</div>
-    </div>
-            )}
-
-          </div>
-
-          {/* =====================================================
-              DELIVERY + GIFT WRAP
-          ====================================================== */}
-
-          <div className="bg-white dark:bg-stone-900 border border-stone-200/60 dark:border-stone-800/60 rounded-2xl p-6 sm:p-8 shadow-sm space-y-5">
-
-            <h2 className="font-serif text-lg font-bold text-[#4B0011] dark:text-gold-200 flex items-center gap-2">
-              <Gift className="w-5 h-5 text-gold-600" />
-              Delivery & Gift Options
-            </h2>
-
-            {/* Gift Wrap */}
-
-            <div className="p-4 border border-stone-150 dark:border-stone-850 rounded-xl bg-stone-50/50 dark:bg-stone-950/40 flex items-start gap-3">
-
-              <input
-                type="checkbox"
-                id="giftWrap"
-                name="giftWrap"
-                checked={formState.giftWrap}
-                onChange={handleCheckboxChange}
-                className="mt-1 h-4 w-4 accent-amber-500 rounded cursor-pointer"
-              />
-
-              <div className="flex-1 text-xs">
-
-                <label
-                  htmlFor="giftWrap"
-                  className="font-serif font-bold text-[#4B0011] dark:text-white cursor-pointer select-none"
-                >
-                  Gift Wrapping (+₹250)
-                </label>
-
-                <p className="text-stone-400 mt-0.5">
-                  Premium gift packaging for your order.
-                </p>
-
-                {formState.giftWrap && (
-                  <div className="mt-3 space-y-1">
-
-                    <label className="text-stone-500 font-semibold block">
-                      Gift Message
-                    </label>
-
-                    <textarea
-                      maxLength={150}
-                      name="giftMessage"
-                      value={formState.giftMessage}
-                      onChange={handleInputChange}
-                      placeholder="Write your gift message..."
-                      className="w-full px-3.5 py-2.5 border border-stone-200 dark:border-stone-800 rounded-lg bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100"
-                    />
-
-                  </div>
-                )}
-
-              </div>
+              {formMode === "new" && (
+                <AddressForm
+                  initial={{ firstName: currentUser.firstName ?? "",lastName: currentUser.lastName ?? "",mobile: currentUser.mobile ?? "" }}
+                  onSave={saveAddress}
+                  onCancel={() => setFormMode(null)}
+                  saving={savingAddress}
+                  submitLabel="Save and deliver here"
+                  canBeDefault={addresses.length > 0}
+                />
+              )}
+              {!canAddAddress && formMode === null && (
+                <p className="text-[11px] text-stone-400">You've saved {MAX_ADDRESSES} addresses, the most allowed. Delete one to add another.</p>
+              )}
             </div>
+          </Step>
 
-            {/* Delivery */}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-
+          {/* 2. Payment */}
+          <Step number={2} title="Payment" done>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Payment method">
               <button
                 type="button"
-                onClick={() =>
-                  setFormState((prev) => ({
-                    ...prev,
-                    deliveryMethod: "royal",
-                  }))
-                }
-                className={`p-4 rounded-xl border flex flex-col text-left transition-all cursor-pointer ${
-                  formState.deliveryMethod === "royal"
-                    ? "border-[#D4AF37] bg-gold-100/10 dark:bg-gold-950/20"
-                    : "border-stone-150 hover:border-[#D4AF37]/50"
-                }`}
+                role="radio"
+                aria-checked={paymentMethod === "COD"}
+                onClick={() => setPaymentMethod("COD")}
+                className={`p-4 rounded-xl border text-left ${paymentMethod === "COD" ? "border-gold-500 ring-2 ring-gold-500/25" : "border-stone-200 dark:border-stone-700"}`}
               >
-                <span className="font-serif font-bold text-[#4B0011] dark:text-white flex items-center justify-between">
-                  Classic Royal
-                  <span className="font-sans font-normal text-xs text-gold-600 dark:text-gold-400">
-                    ₹150
-                  </span>
+                <span className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
+                  <Banknote className="w-4 h-4 text-emerald-600" /> Cash on delivery
                 </span>
-
-                <span className="text-[10px] text-stone-400 mt-1">
-                  Delivery in 4 - 6 working days.
-                </span>
+                <span className="block mt-1 text-xs text-stone-500">Pay {rupees(summary.grandTotal)} by cash or UPI when your order arrives.</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setFormState((prev) => ({
-                    ...prev,
-                    deliveryMethod: "express",
-                  }))
-                }
-                className={`p-4 rounded-xl border flex flex-col text-left transition-all cursor-pointer ${
-                  formState.deliveryMethod === "express"
-                    ? "border-[#D4AF37] bg-gold-100/10 dark:bg-gold-950/20"
-                    : "border-stone-150 hover:border-[#D4AF37]/50"
-                }`}
-              >
-                <span className="font-serif font-bold text-[#4B0011] dark:text-white flex items-center justify-between">
-                  Gold Express
-                  <span className="font-sans font-normal text-xs text-gold-600 dark:text-gold-400">
-                    ₹350
-                  </span>
+              <div className="p-4 rounded-xl border border-dashed border-stone-200 dark:border-stone-700 text-left opacity-60" aria-disabled="true">
+                <span className="flex items-center gap-2 text-sm font-semibold text-stone-500">
+                  <CreditCard className="w-4 h-4" /> Cards, UPI & net banking
                 </span>
-
-                <span className="text-[10px] text-stone-400 mt-1">
-                  Delivery in 1 - 2 working days.
-                </span>
-              </button>
-
+                <span className="block mt-1 text-xs text-stone-400">Online payment is coming soon.</span>
+              </div>
             </div>
+          </Step>
 
-          </div>
-
-          {/* =====================================================
-              PAYMENT
-          ====================================================== */}
-
-          <div className="bg-white dark:bg-stone-900 border border-stone-200/60 dark:border-stone-800/60 rounded-2xl p-6 sm:p-8 shadow-sm">
-
-            <h2 className="font-serif text-lg font-bold text-[#4B0011] dark:text-gold-200 mb-6 flex items-center gap-2">
-              <CreditCard className="w-5 h-5 text-gold-600" />
-              Payment Method
-            </h2>
-
-            {/* Payment method buttons */}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-
-              {/* COD */}
-
-              <button
-                type="button"
-                onClick={() =>
-                  handlePaymentMethodChange("COD")
-                }
-                className={`p-4 rounded-xl border text-left transition-all cursor-pointer border-[#D4AF37] bg-gold-100/10 dark:bg-gold-950/20 ${formState.paymentMethod === "COD"
-                    ? "border-[#D4AF37] bg-gold-100/10 dark:bg-gold-950/20"
-                    : "border-stone-150 hover:border-[#D4AF37]/50"
-                  }`}
-              >
-
-                <div className="flex items-center gap-3">
-
-                  <div className="w-10 h-10 rounded-lg bg-stone-100 dark:bg-stone-950 flex items-center justify-center">
-                    <Banknote className="w-5 h-5 text-gold-600" />
-                  </div>
-
-                  <div>
-                    <p className="font-serif font-bold text-[#4B0011] dark:text-white">
-                      Cash on Delivery
-                    </p>
-
-                    <p className="text-[10px] text-stone-400 mt-0.5">
-                      Pay when your order arrives.
-                    </p>
-                  </div>
-
-                </div>
-
-              </button>
-
-              {/* Online */}
-
-              {/* <button
-                disabled
-                type="button"
-                onClick={() =>
-                  handlePaymentMethodChange("online")
-                }
-                className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${formState.paymentMethod === "online"
-                    ? "border-[#D4AF37] bg-gold-100/10 dark:bg-gold-950/20"
-                    : "border-stone-150 hover:border-[#D4AF37]/50"
-                  }`}
-              >
-
-                <div className="flex items-center gap-3">
-
-                  <div className="w-10 h-10 rounded-lg bg-stone-100 dark:bg-stone-950 flex items-center justify-center">
-                    <CreditCard className="w-5 h-5 text-gold-600" />
-                  </div>
-
-                  <div>
-                    <p className="font-serif font-bold text-[#4B0011] dark:text-white">
-                      Online Payment <small>(Coming soon)</small>
-                    </p>
-
-                    <p className="text-[10px] text-stone-400 mt-0.5">
-                      Pay securely online.
-                    </p>
-                  </div>
-
-                </div>
-
-              </button> */}
-
-            </div>
-
-            {/* Card fields only for online payment */}
-
-            {formState.paymentMethod === "online" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-semibold text-stone-500">
-
-                <div className="sm:col-span-2 space-y-1">
-
-                  <label>Cardholder Name *</label>
-
-                  <input
-                    type="text"
-                    required
-                    name="cardName"
-                    value={formState.cardName}
-                    onChange={handleInputChange}
-                    placeholder="Name on card"
-                    autoComplete="cc-name"
-                    className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100"
-                  />
-
-                </div>
-
-                <div className="sm:col-span-2 space-y-1">
-
-                  <label>Card Number *</label>
-
-                  <input
-                    type="text"
-                    required
-                    name="cardNumber"
-                    value={formState.cardNumber}
-                    onChange={handleInputChange}
-                    placeholder="4321 8765 9012 3456"
-                    autoComplete="cc-number"
-                    inputMode="numeric"
-                    className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100"
-                  />
-
-                </div>
-
-                <div className="space-y-1">
-
-                  <label>Expiration *</label>
-
-                  <input
-                    type="text"
-                    required
-                    name="cardExpiry"
-                    value={formState.cardExpiry}
-                    onChange={handleInputChange}
-                    placeholder="MM/YY"
-                    autoComplete="cc-exp"
-                    className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100"
-                  />
-
-                </div>
-
-                <div className="space-y-1">
-
-                  <label>CVV *</label>
-
-                  <input
-                    type="password"
-                    required
-                    maxLength={4}
-                    name="cardCVV"
-                    value={formState.cardCVV}
-                    onChange={handleInputChange}
-                    placeholder="•••"
-                    autoComplete="cc-csc"
-                    inputMode="numeric"
-                    className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100"
-                  />
-
-                </div>
-
-              </div>
-            )}
-
-            {/* COD information */}
-
-            {formState.paymentMethod === "COD" && (
-              <div className="mt-4 p-4 rounded-xl bg-amber-500/5 border border-amber-500/20 flex gap-3 text-xs leading-relaxed text-stone-600 dark:text-stone-300">
-
-                <Banknote className="w-5 h-5 text-gold-600 flex-shrink-0" />
-
-                <div>
-
-                  <p className="font-bold text-[#4B0011] dark:text-white">
-                    Cash on Delivery Selected
-                  </p>
-
-                  <p className="opacity-80 mt-1">
-                    You will pay ₹
-                    {cartTotal.toLocaleString(
-                      "en-IN"
-                    )} when your order is delivered.
-                  </p>
-
-                </div>
-
-              </div>
-            )}
-
-            {/* Security */}
-
-            {formState.paymentMethod === "online" && (
-              <div className="mt-6 p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20 flex gap-3 text-xs leading-relaxed text-emerald-800 dark:text-emerald-400">
-
-                <ShieldCheck className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
-
-                <div>
-
-                  <p className="font-bold text-[#4B0011] dark:text-white">
-                    Secure Online Payment
-                  </p>
-
-                  <p className="opacity-80">
-                    Your payment details are processed
-                    securely by the payment provider.
-                  </p>
-
-                </div>
-
-              </div>
-            )}
-
-          </div>
-
-          {/* =====================================================
-              SUBMIT
-          ====================================================== */}
-
-          <button
-            type="submit"
-            disabled={
-              isSubmitting ||
-              normalizedItems.length === 0
-            }
-            className="w-full py-4 rounded-xl bg-gold-500 hover:bg-gold-600 disabled:opacity-50 disabled:cursor-not-allowed hover:scale-[1.01] active:scale-95 text-stone-950 font-bold text-sm uppercase tracking-widest cursor-pointer shadow-lg transition-all border border-[#D4AF37]/35 flex items-center justify-center gap-2"
+          {/* 3. Items */}
+          <Step
+            number={3}
+            title={`Review items (${summary.itemCount})`}
+            done={!itemIssues.length}
+            aside={<Link to="/cart" className="text-xs font-semibold text-gold-700 dark:text-gold-400 hover:underline">Edit cart</Link>}
           >
-
-            {isSubmitting ? (
-              <span className="animate-spin h-5 w-5 border-2 border-stone-950 border-t-transparent rounded-full" />
-            ) : (
-              <>
-                  {formState.paymentMethod === "COD" ? (
-                    <Banknote className="w-5 h-5" />
-                  ) : (
-                      <Sparkles className="w-5 h-5" />
-                  )}
-
-                  {paymentButtonText}
-              </>
-            )}
-
-          </button>
-
-        </form>
-
-        {/* =====================================================
-            RIGHT SIDE - ORDER SUMMARY
-        ====================================================== */}
-
-        <div className="lg:col-span-5">
-
-          <div className="bg-white dark:bg-stone-900 border border-stone-200/60 dark:border-stone-800/60 rounded-2xl p-6 sm:p-8 shadow-sm h-fit sticky top-10">
-
-            <h2 className="font-serif text-lg font-bold text-[#4B0011] dark:text-gold-200 mb-6 flex items-center gap-2 border-b border-stone-100 dark:border-stone-800 pb-4">
-
-              <ShoppingBag className="w-5 h-5 text-gold-600" />
-
-              Order Summary
-
-            </h2>
-
-            {/* Items */}
-
-            <div className="divide-y divide-stone-100 dark:divide-stone-850/60 max-h-80 overflow-y-auto mb-6 pr-2">
-
-              {normalizedItems.map((item) => (
-
-                <div
-                  key={`${item.product?.id}-${item.variant?.id ?? "default"}`}
-                  className="py-3 flex gap-3.5 text-xs"
-                >
-
-                  <div className="w-12 h-16 rounded-lg overflow-hidden border border-stone-100 dark:border-stone-800 flex-shrink-0 bg-stone-50">
-
-                    {item.image ? (
-                      <img
-                        src={item.image}
-                        alt={item.product?.title ?? "Product"}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
+            <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+              {items.map((item) => (
+                <li key={item.id} className="flex items-center gap-3 py-3">
+                  <div className="w-14 h-14 rounded-lg bg-stone-100 dark:bg-stone-800 overflow-hidden shrink-0">
+                    {item.variant.image ? (
+                      <img src={photo(item.variant.image, 240)} alt="" className="w-full h-full object-cover" />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <ShoppingBag className="w-5 h-5 text-stone-300" />
-                      </div>
+                      <Package className="w-6 h-6 m-4 text-stone-300" />
                     )}
-
                   </div>
-
-                  <div className="flex-1 min-w-0">
-
-                    <p className="font-serif font-bold text-stone-900 dark:text-stone-100 truncate">
-                      {item.product?.title}
-                    </p>
-
-                    {item.variant?.sku && (
-                      <p className="text-stone-400 mt-1 font-semibold">
-                        SKU: {item.variant.sku}
-                      </p>
-                    )}
-
-                    <p className="text-stone-400 mt-1 font-semibold">
-                      {item.quantity} × ₹
-                      {item.sellingPrice.toLocaleString(
-                        "en-IN"
+                  <div className="min-w-0 flex-1">
+                    <Link to={`/product/${item.product.id}?option=${item.variant.id}`} className="block text-sm font-semibold text-stone-900 dark:text-stone-100 truncate hover:underline">
+                      {item.product.title}
+                    </Link>
+                    <p className="text-[11px] text-stone-400 font-mono">{item.variant.sku}</p>
+                    <p className="text-xs text-stone-500">
+                      {item.qty} × {rupees(item.unitPrice)}
+                      {item.variant.discountedPrice && item.variant.discountedPrice < item.variant.price && (
+                        <span className="ml-1.5 line-through text-stone-400">{rupees(item.variant.price)}</span>
                       )}
                     </p>
-
-                  </div>
-
-                  <div className="text-right font-bold text-stone-950 dark:text-gold-200 whitespace-nowrap">
-
-                    ₹
-                    {(
-                      item.sellingPrice *
-                      item.quantity
-                    ).toLocaleString("en-IN")}
-
-                  </div>
-
-                </div>
-
-              ))}
-
-            </div>
-
-            {/* Price */}
-
-            <div className="border-t border-stone-150 dark:border-stone-800 pt-4 space-y-3.5 text-xs font-semibold text-stone-500">
-
-              <div className="flex justify-between">
-
-                <span>Subtotal</span>
-
-                <span className="text-stone-900 dark:text-stone-100">
-                  ₹
-                  {subtotal.toLocaleString(
-                    "en-IN"
-                  )}
-                </span>
-
-              </div>
-
-              {couponDiscount > 0 && (
-                <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
-
-                  <span>
-                    Discount ({couponData.code})
-                  </span>
-
-                  <span>
-                    -₹
-                    {couponDiscount.toLocaleString(
-                      "en-IN"
+                    {item.issue && (
+                      <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-red-600">
+                        <AlertTriangle className="w-3 h-3" /> {item.issue}
+                      </p>
                     )}
-                  </span>
-
-                </div>
-              )}
-
-              <div className="flex justify-between">
-
-                <span>Delivery</span>
-
-                <span className="text-stone-900 dark:text-stone-100">
-                  ₹
-                  {deliveryCost.toLocaleString(
-                    "en-IN"
-                  )}
-                </span>
-
-              </div>
-
-              {formState.giftWrap && (
-                <div className="flex justify-between">
-
-                  <span>Gift Wrapping</span>
-
-                  <span className="text-stone-900 dark:text-stone-100">
-                    ₹250
-                  </span>
-
-                </div>
-              )}
-
-              <div className="border-t border-stone-150 dark:border-stone-800 pt-4 flex justify-between font-bold text-sm">
-
-                <span className="text-[#4B0011] dark:text-gold-200">
-                  Total
-                </span>
-
-                <span className="text-gold-600 dark:text-gold-200 text-lg">
-                  ₹
-                  {cartTotal.toLocaleString(
-                    "en-IN"
-                  )}
-                </span>
-
-              </div>
-
-              {formState.paymentMethod === "COD" && (
-                <div className="pt-2 text-[10px] text-stone-400 text-right">
-                  Payment method: Cash on Delivery
-                </div>
-              )}
-
-            </div>
-
-          </div>
-
+                  </div>
+                  <span className="text-sm font-bold tabular-nums text-stone-900 dark:text-stone-100">{rupees(item.totalPrice)}</span>
+                </li>
+              ))}
+            </ul>
+          </Step>
         </div>
 
-      </div>
+        {/* Summary */}
+        <aside className="lg:col-span-5 lg:sticky lg:top-24">
+          <div className="bg-white dark:bg-stone-900/70 border border-stone-200 dark:border-stone-800 rounded-2xl p-5 sm:p-6 space-y-4">
+            <h2 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100">Order summary</h2>
 
-      {/* =====================================================
-          SUCCESS MODAL
-      ====================================================== */}
+            <dl className="space-y-2.5 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-stone-500">Items ({summary.itemCount})</dt>
+                <dd className="tabular-nums">{rupees(summary.subTotal)}</dd>
+              </div>
 
-      <AnimatePresence>
+              {summary.coupon && (
+                <div className={`rounded-lg p-2.5 -mx-1 ${couponIssue ? "bg-amber-50 dark:bg-amber-950/30" : "bg-emerald-50 dark:bg-emerald-950/30"}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="flex items-center gap-1.5 text-stone-700 dark:text-stone-200">
+                      <Tag className="w-3.5 h-3.5" /> Coupon <span className="font-mono font-semibold">{summary.coupon.code}</span>
+                      <button type="button" onClick={dropCoupon} aria-label={`Remove coupon ${summary.coupon.code}`} className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </dt>
+                    <dd className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                      {summary.discount ? `−${rupees(summary.discount)}` : summary.coupon.discountType === "FREE_SHIPPING" && !couponIssue ? "Free delivery" : "—"}
+                    </dd>
+                  </div>
+                  {couponIssue && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">{couponIssue}</p>}
+                </div>
+              )}
 
-        {isSuccessOpen && (
+              <div className="flex justify-between">
+                <dt className="text-stone-500 flex items-center gap-1.5"><Truck className="w-3.5 h-3.5" /> Delivery</dt>
+                <dd className="tabular-nums">{summary.shipping ? rupees(summary.shipping) : <span className="font-semibold text-emerald-700 dark:text-emerald-400">Free</span>}</dd>
+              </div>
 
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <div className="flex justify-between items-baseline pt-3 border-t border-stone-200 dark:border-stone-800">
+                <dt className="font-bold text-stone-900 dark:text-stone-100">Total</dt>
+                <dd className="text-xl font-bold tabular-nums text-stone-900 dark:text-stone-100">{rupees(summary.grandTotal)}</dd>
+              </div>
+              {summary.totalSavings > 0 && (
+                <p className="text-right text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">You save {rupees(summary.totalSavings)}</p>
+              )}
+            </dl>
 
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-stone-950/60 backdrop-blur-md"
-            />
+            {selectedAddress && formMode === null && (
+              <div className="flex gap-2 text-xs text-stone-500 dark:text-stone-400 border-t border-stone-100 dark:border-stone-800 pt-3">
+                <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                <span>
+                  Delivering to <strong className="text-stone-700 dark:text-stone-200">{selectedAddress.firstName}</strong>, {selectedAddress.city} {selectedAddress.postalCode}
+                </span>
+              </div>
+            )}
 
-            <motion.div
-              initial={{
-                opacity: 0,
-                scale: 0.95,
-                y: 30,
-              }}
-              animate={{
-                opacity: 1,
-                scale: 1,
-                y: 0,
-              }}
-              exit={{
-                opacity: 0,
-                scale: 0.95,
-                y: 30,
-              }}
-              className="relative w-full max-w-md bg-white dark:bg-stone-900 border border-[#D4AF37]/35 rounded-3xl p-8 text-center shadow-2xl z-10"
+            {orderError && (
+              <div role="alert" className="flex gap-2 p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300">
+                <AlertTriangle className="w-4 h-4 shrink-0" /> <span>{orderError}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={submitOrder}
+              disabled={Boolean(blocker) || placing}
+              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-gold-500 hover:bg-gold-600 text-stone-950 text-sm font-bold uppercase tracking-wider disabled:bg-stone-200 disabled:text-stone-500 dark:disabled:bg-stone-800 disabled:cursor-not-allowed"
             >
-
-              <div className="mx-auto h-16 w-16 bg-gold-100/20 rounded-full flex items-center justify-center border border-[#D4AF37]/35 mb-6">
-
-                <CheckCircle className="w-10 h-10 text-gold-600 animate-bounce" />
-
-              </div>
-
-              <h3 className="font-serif text-2xl font-extrabold text-[#4B0011] dark:text-gold-200 mb-2">
-                Order Placed!
-              </h3>
-
-              <p className="text-xs text-gold-600 uppercase tracking-[0.2em] font-extrabold mb-4">
-                Order Confirmed
-              </p>
-
-              <div className="p-4 bg-stone-50 dark:bg-stone-950/45 rounded-2xl border border-stone-150 dark:border-stone-850 text-xs space-y-2 font-semibold text-stone-400 mb-6 text-left">
-
-                <div className="flex justify-between">
-
-                  <span>Order ID</span>
-
-                  <span className="font-mono text-[#4B0011] dark:text-gold-200 font-bold">
-                    {generatedOrderId}
-                  </span>
-
-                </div>
-
-                <div className="flex justify-between">
-
-                  <span>Payment</span>
-
-                  <span className="text-stone-900 dark:text-white">
-                    {formState.paymentMethod === "COD"
-                      ? "Cash on Delivery"
-                      : "Online Payment"}
-                  </span>
-
-                </div>
-
-                <div className="flex justify-between">
-
-                  <span>Delivery</span>
-
-                  <span className="text-stone-900 dark:text-white">
-                    {formState.deliveryMethod === "express"
-                      ? "Gold Express"
-                      : "Classic Royal"}
-                  </span>
-
-                </div>
-
-                <div className="flex justify-between">
-
-                  <span>Destination</span>
-
-                  <span className="text-stone-900 dark:text-white truncate max-w-40">
-                    {formState.city},{" "}
-                    {formState.state}
-                  </span>
-
-                </div>
-
-                <div className="flex justify-between pt-2 border-t border-stone-200 dark:border-stone-800">
-
-                  <span>Total</span>
-
-                  <span className="text-gold-600 dark:text-gold-200">
-                    ₹
-                    {cartTotal.toLocaleString(
-                      "en-IN"
-                    )}
-                  </span>
-
-                </div>
-
-              </div>
-
-              <p className="text-xs text-stone-400 mb-8 leading-relaxed">
-
-                {formState.paymentMethod === "COD"
-                  ? "Your order has been confirmed. Please keep the exact amount ready when the delivery arrives."
-                  : "Your order has been confirmed successfully. You will receive updates about your delivery."}
-
-              </p>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSuccessOpen(false);
-                  navigate("/shop");
-                }}
-                className="w-full py-3.5 rounded-xl bg-stone-950 text-white font-bold text-xs uppercase tracking-wider transition-all cursor-pointer hover:bg-stone-800"
-              >
-                Continue Shopping
-              </button>
-
-            </motion.div>
-
+              {placing ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+              {placing ? "Placing your order…" : `Place order · ${rupees(summary.grandTotal)}`}
+            </button>
+            {blocker && <p className="text-center text-[11px] text-amber-700 dark:text-amber-400">{blocker}</p>}
+            <p className="text-center text-[11px] text-stone-400">
+              You'll pay {rupees(summary.grandTotal)} when the order is delivered.
+            </p>
           </div>
-
-        )}
-
-      </AnimatePresence>
-
+        </aside>
+      </div>
     </div>
   );
 };

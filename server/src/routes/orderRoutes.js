@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+router.param("id", require("../middleware/numericId"));
 const validate = require("../middleware/validate");
 const {auth,allowRoles} = require("../middleware/auth")
 const orderController = require("../controllers/orderController")
@@ -11,13 +12,13 @@ router.get("/details/:orderNumber", auth, allowRoles("CUSTOMER","ADMIN"), orderC
 router.patch(
   "/:id/status",
   auth,
-  allowRoles("CUSTOMER"),
+  allowRoles("CUSTOMER","ADMIN"), // only ever the user's own order
   orderController.cancelOrder,
 );
 router.get(
   "/:id/invoice",
   auth,
-  allowRoles("CUSTOMER"),
+  allowRoles("CUSTOMER","ADMIN"),
   orderController.getOrderInvoice,
 );
 

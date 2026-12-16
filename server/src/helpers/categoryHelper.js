@@ -19,9 +19,8 @@ const formatCategoryResponse = (categories) => {
         description: categories.description,
         slug: categories.slug,
         ...(categories?.deletedAt && {
-             deletedAt: category.deletedAt,
-        }), 
-        slug: categories.slug,
+             deletedAt: categories.deletedAt,
+        }),
         ...((categories.isEnabled == true || categories.isEnabled ==  false) && {
             status: categories.isEnabled,
         }),    

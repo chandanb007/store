@@ -1,48 +1,39 @@
-const fs = require("fs");
-const path = require("path");
-const {
-  formatVariantAttributes,
-} = require("../../../helpers/productVariantHelper");
-const buildItems = (context) => {
-  const itemsHtml = fs.readFileSync(
-    path.join(__dirname, "../../../templates/invoice/partials/items.html"),
-    "utf8",
-  );
-  let items = context.order.items
+const { load, fill, raw, escapeHtml } = require("../template");
+const { formatVariantAttributes } = require("../../productVariantHelper");
+
+const buildItems = ({ order }) => {
+  const rows = order.items
     .map((item) => {
-      console.log(item.variant);
-      const attributes = formatVariantAttributes(item.variant.variantValues);
+      const attributes = formatVariantAttributes(item.variant?.variantValues ?? []);
       return `
         <tr class="item-row">
             <td class="left-align text-sm">
-                <strong>${item.productTitle}</strong>
-
+                <strong>${escapeHtml(item.productTitle)}</strong>
                 <div>
-                    SKU: ${item.variantSku} | ${attributes}
+                    SKU: ${escapeHtml(item.variantSku)}${attributes ? ` | ${escapeHtml(attributes)}` : ""}
                 </div>
             </td>
-            <td class="center-align">${item.qty}</td>
-            <td class="right-align">Rs ${item.unitPrice}</td>
+            <td class="center-align">${escapeHtml(item.qty)}</td>
+            <td class="right-align">Rs ${escapeHtml(item.unitPrice)}</td>
             <td class="right-align">
-                Rs ${item.totalPrice}
+                Rs ${escapeHtml(item.totalPrice)}
             </td>
         </tr>`;
     })
     .join("");
-  items += `
+  const total = `
     <tr class="total-row">
         <td class="left-align">TOTAL</td>
         <td class="center-align">
-            ${context.order.items.reduce((sum, item) => sum + item.qty, 0)}
+            ${order.items.reduce((sum, item) => sum + item.qty, 0)}
         </td>
         <td></td>
         <td class="right-align">
-            Rs ${context.order.subtotal}
+            Rs ${escapeHtml(order.subtotal)}
         </td>
     </tr>
     `;
-  return itemsHtml.replace("{{itemsHtml}}", items);
+  return fill(load("invoice/partials/items.html"), { itemsHtml: raw(rows + total) });
 };
-module.exports = {
-  buildItems,
-};
+
+module.exports = { buildItems };

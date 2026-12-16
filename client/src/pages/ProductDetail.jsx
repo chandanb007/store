@@ -1,416 +1,308 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { photo } from "../utils/photo.js";
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Heart, Loader2, Minus, Package, Plus, ShoppingBag } from 'lucide-react';
 import { useApp } from '../contexts/AppContext.jsx';
 import { ProductCard } from '../components/ProductCard.jsx';
-import { Star, ShoppingBag, Heart, Shield, RefreshCw, Send } from 'lucide-react';
+import { ProductReviews } from '../components/ProductReviews.jsx';
+import { Stars } from '../components/Stars.jsx';
+import { getPublicProduct, getPublicProducts } from '../services/public/productService.js';
 
-export const ProductDetail = () => {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const { products, addToCart, toggleWishlist, wishlist, addReview, currentUser, addNotification } = useApp();
+const MAX_QTY = 99; // the cart's limit per item
 
-  // Selected Product State
-  const product = useMemo(() => {
-    return products.find((p) => p.id === id);
-  }, [products, id]);
+const rupees = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 
-  const [selectedImage, setSelectedImage] = useState('');
-  const [quantity, setQuantity] = useState(1);
-  const [selectedVariant, setSelectedVariant] = useState('Standard');
+const optionValues = (variant) =>
+  (variant.variantValues ?? [])
+    .filter((v) => v.value)
+    .map((v) => ({ type: v.value.variantType?.name ?? 'Option', value: v.value.value }));
+const valueOf = (variant, type) => optionValues(variant).find((v) => v.type === type)?.value;
 
-  // Interactive review form states
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewComment, setReviewComment] = useState('');
+const imagesOf = (media) =>
+  [...(media ?? [])].sort((a, b) => b.isPrimary - a.isPrimary || a.sortOrder - b.sortOrder).map((m) => m.media?.url).filter(Boolean);
 
-  useEffect(() => {
-    if (product) {
-      setSelectedImage(product.images[0]);
-    }
-    // reset selectors when product id shifts
-    setQuantity(1);
-    setSelectedVariant('Standard');
-    setReviewComment('');
-  }, [product]);
+// [{ type: "Size", values: ["M", "L"] }, ...], or null when the options don't
+// form a clean set (missing or repeated combinations), to list them one by one.
+const groupOptions = (variants) => {
+  const types = [...new Set(variants.flatMap((v) => optionValues(v).map((o) => o.type)))];
+  const combos = variants.map((v) => types.map((t) => valueOf(v, t)));
+  const complete = types.length > 0 && combos.every((c) => c.every((x) => x != null));
+  const unique = new Set(combos.map((c) => JSON.stringify(c))).size === variants.length;
+  if (!complete || !unique) return null;
+  return types.map((type) => ({ type, values: [...new Set(variants.map((v) => valueOf(v, type)))] }));
+};
 
-  if (!product) {
-    return (
-      <div className="max-w-7xl mx-auto px-4 py-32 text-center space-y-4">
-        <h2 className="font-serif text-2xl font-bold dark:text-white">Treasure Not Found</h2>
-        <p className="text-stone-404 text-sm">We are unable to locate the antiquity specified in our royal ledger.</p>
-        <Link to="/shop" className="px-5 py-2.5 bg-gold-500 rounded-xl font-bold text-xs">
-          Return to Bazaar
-        </Link>
+// The option to switch to when a value is picked: has that value, keeps as
+// many of the other choices as possible, and is in stock if there's a choice.
+const bestMatch = (variants, current, type, value) => {
+  const score = (v) =>
+    optionValues(v).filter((o) => o.type !== type && valueOf(current, o.type) === o.value).length * 2 + (v.qty > 0 ? 1 : 0);
+  return variants.filter((v) => valueOf(v, type) === value).sort((a, b) => score(b) - score(a))[0];
+};
+
+const choice = (selected, inStock) =>
+  `px-3.5 py-2 rounded-lg border text-sm font-semibold cursor-pointer ${
+    selected
+      ? 'border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
+      : 'border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:border-stone-500'
+  } ${inStock ? '' : 'line-through opacity-60'}`;
+
+const Message = ({ children }) => (
+  <div className="max-w-7xl mx-auto px-4 py-28 text-center space-y-4 text-stone-600 dark:text-stone-300">{children}</div>
+);
+
+const Gallery = ({ images, title }) => {
+  const [index, setIndex] = useState(0);
+  const image = images[index] ?? images[0];
+  return (
+    <div className="space-y-3">
+      <div className="aspect-square rounded-2xl overflow-hidden bg-stone-100 dark:bg-stone-800 flex items-center justify-center">
+        {image ? <img src={photo(image, 1600)} alt={title} className="w-full h-full object-contain" /> : <Package className="w-14 h-14 text-stone-400" />}
       </div>
-    );
-  }
+      {images.length > 1 && (
+        <div className="flex gap-2.5 overflow-x-auto p-1">
+          {images.map((src, i) => (
+            <button
+              key={src}
+              type="button"
+              onClick={() => setIndex(i)}
+              aria-label={`Show picture ${i + 1} of ${images.length}`}
+              aria-pressed={src === image}
+              className={`w-18 h-18 shrink-0 rounded-lg overflow-hidden cursor-pointer ring-2 ${src === image ? 'ring-stone-900 dark:ring-stone-100' : 'ring-transparent opacity-70 hover:opacity-100'}`}
+            >
+              <img src={photo(src, 240)} alt="" className="w-full h-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
-  const isWishlisted = wishlist.includes(product.id);
-  const hasDiscount = !!product.discountPrice;
-  const displayPrice = product.discountPrice || product.price;
+const ProductView = ({ product, summary }) => {
+  const { addToCart, toggleWishlist, wishlist, addNotification, currentUser } = useApp();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [quantity, setQuantity] = useState(1);
+  const [busy, setBusy] = useState(false);
 
-  // Fetch related products in same category
-  const relatedProducts = products
-    .filter((p) => p.category === product.category && p.id !== product.id)
-    .slice(0, 4);
+  const variants = product.variants;
+  // The chosen option lives in the URL, so a link can open a certain one.
+  const variant =
+    variants.find((v) => String(v.id) === searchParams.get('option')) ?? variants.find((v) => v.qty > 0) ?? variants[0];
+  const groups = useMemo(() => groupOptions(variants), [variants]);
 
-  const handleReviewSubmit = (e) => {
-    e.preventDefault();
-    if (!currentUser) {
-      addNotification('info', 'You must login to submit verification reviews.');
-      navigate('/account');
-      return;
-    }
-    if (!reviewComment.trim()) return;
-
-    addReview(product.id, reviewRating, reviewComment.trim());
-    setReviewComment('');
-    setReviewRating(5);
+  const choose = (next) => {
+    const params = new URLSearchParams(searchParams);
+    params.set('option', next.id);
+    setSearchParams(params, { replace: true, preventScrollReset: true });
+    setQuantity(1);
   };
 
-  const handleBuyNow = () => {
-    addToCart(product, quantity, selectedVariant);
-    navigate('/checkout');
+  const images = [...new Set([...imagesOf(variant?.productMedia), ...imagesOf(product.productMedia)])];
+  const stock = variant?.qty ?? 0;
+  const limit = Math.min(stock, MAX_QTY);
+  const onSale = variant?.discountedPrice > 0 && variant.discountedPrice < variant.price;
+  const price = variant?.discountedPrice ?? variant?.price;
+  const saved = Boolean(variant) && wishlist.some((item) => item.variantId === variant.id);
+  const details = [['Material', variant?.material], ['Style', variant?.style], ['SKU', variant?.sku]].filter(([, value]) => value);
+
+  const add = async (buyNow) => {
+    setBusy(true);
+    const added = await addToCart(product, quantity, variant);
+    setBusy(false);
+    if (!added) return; // addToCart has said why
+    if (buyNow) navigate('/checkout');
+    else if (currentUser) addNotification('success', `${product.title} added to your cart.`);
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-16">
-      
-      {/* Product Information Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-11 items-start bg-white dark:bg-stone-900 border border-stone-150/45 dark:border-stone-850 p-6 sm:p-10 rounded-2xl shadow-sm">
-        
-        {/* Visual Showcase (Thumbnails + Main) */}
-        <div className="space-y-4">
-          <div className="relative group aspect-3/4 rounded-2xl overflow-hidden bg-stone-50 dark:bg-stone-950 border border-stone-100 dark:border-stone-855">
-            <img
-              src={selectedImage}
-              alt={product.name}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover transition-transform duration-500 hover:scale-110 cursor-zoom-in"
-            />
-            {product.inventory === 0 && (
-              <div className="absolute inset-0 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center">
-                <span className="px-4 py-2 bg-rose-600 text-white rounded-full font-bold text-xs uppercase uppercase-wider">
-                  Out of Stock
-                </span>
-              </div>
-            )}
-          </div>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-start">
+      <Gallery key={variant?.id} images={images} title={product.title} />
 
-          {/* Thumbnails list */}
-          {product.images.length > 1 && (
-            <div className="flex gap-2.5 overflow-x-auto py-1">
-              {product.images.map((img, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setSelectedImage(img)}
-                  className={`w-20 aspect-square rounded-xl overflow-hidden border-2 cursor-pointer transition-all flex-shrink-0 ${
-                    selectedImage === img ? 'border-gold-500 scale-102 shadow-sm' : 'border-transparent opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
-                </button>
-              ))}
-            </div>
+      <div className="space-y-6">
+        <div className="space-y-2">
+          {product.category?.name && <p className="text-sm text-stone-500 dark:text-stone-400">{product.category.name}</p>}
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100 break-words">{product.title}</h1>
+          {summary.reviewCount > 0 && (
+            <a href="#reviews" className="inline-flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300 hover:underline">
+              <Stars rating={summary.rating} /> {summary.rating} ({summary.reviewCount} review{summary.reviewCount === 1 ? '' : 's'})
+            </a>
           )}
         </div>
 
-        {/* Purchase details */}
-        <div className="space-y-6 flex flex-col justify-between h-full">
-          <div>
-            {/* Category / Material Tag */}
-            <span className="text-[11px] font-bold text-gold-600 dark:text-gold-400 uppercase tracking-widest block mb-1">
-              {product.category}
-            </span>
-
-            {/* Product Title */}
-            <h1 className="font-serif text-2xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-100 mb-3 tracking-wide leading-tight">
-              {product.name}
-            </h1>
-
-            {/* Ratings & reviews sum */}
-            <div className="flex items-center gap-3.5 mb-5 pb-4 border-b border-stone-100 dark:border-stone-800">
-              <div className="flex items-center text-amber-400">
-                <Star className="w-4.5 h-4.5 fill-current mr-1 text-amber-400" />
-                <span className="text-sm font-semibold text-stone-800 dark:text-stone-100">{product.rating}</span>
-              </div>
-              <div className="w-1.5 h-1.5 bg-stone-300 dark:bg-stone-700 rounded-full" />
-              <button
-                onClick={() => document.getElementById('review-desk')?.scrollIntoView({ behavior: 'smooth' })}
-                className="text-xs font-semibold text-stone-550 dark:text-stone-400 hover:text-gold-500 hover:underline"
-              >
-                Read All {product.reviews.length} Reviews
-              </button>
-              <div className="w-1.5 h-1.5 bg-stone-300 dark:bg-stone-700 rounded-full" />
-              <span className={`text-xs font-semibold ${product.inventory > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                {product.inventory > 0 ? `${product.inventory} remains in stock` : 'Awaiting collection restock'}
-              </span>
-            </div>
-
-            {/* Price section */}
-            <div className="mb-6 flex items-baseline gap-3">
-              <span className="text-3xl font-extrabold text-stone-900 dark:text-gold-100">
-                ₹{displayPrice.toLocaleString('en-IN')}
-              </span>
-              {hasDiscount && (
-                <span className="text-lg text-stone-400 font-semibold line-through">
-                  ₹{product.price.toLocaleString('en-IN')}
-                </span>
-              )}
-            </div>
-
-            {/* Description Statement */}
-            <p className="text-stone-600 dark:text-stone-350 text-sm leading-relaxed mb-6">
-              {product.description}
-            </p>
-
-            {/* Interactive variants specs */}
-            <div className="grid grid-cols-2 gap-4 bg-stone-50 dark:bg-stone-950 p-4 rounded-xl border border-stone-100 dark:border-stone-855 mb-6">
-              {product.material && (
-                <div>
-                  <span className="text-[10px] uppercase tracking-wider font-bold text-stone-400">Composition</span>
-                  <p className="text-xs text-stone-850 dark:text-stone-250 font-semibold mt-0.5">{product.material}</p>
-                </div>
-              )}
-              {product.style && (
-                <div>
-                  <span className="text-[10px] uppercase tracking-wider font-bold text-stone-400">Aesthetic Line</span>
-                  <p className="text-xs text-stone-850 dark:text-stone-250 font-semibold mt-0.5">{product.style}</p>
-                </div>
-              )}
-            </div>
-
-            {/* Select Options / Quantity fields */}
-            {product.inventory > 0 && (
-              <div className="space-y-4 pb-6 mb-6 border-b border-stone-100 dark:border-stone-800">
-                
-                {/* Variant choice */}
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-bold text-stone-400 uppercase tracking-wider">
-                    Select Aesthetic Variant
-                  </label>
-                  <div className="flex gap-2">
-                    {['Standard', 'Premium Polish', 'Royale Gold Trim'].map((variant) => (
-                      <button
-                        key={variant}
-                        onClick={() => setSelectedVariant(variant)}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
-                          selectedVariant === variant
-                            ? 'border-gold-500 bg-gold-100 dark:bg-gold-950/40 text-gold-800 dark:text-gold-200'
-                            : 'border-stone-200 dark:border-stone-800 hover:border-gold-300 dark:hover:border-gold-700 text-stone-700 dark:text-stone-300'
-                        }`}
-                      >
-                        {variant}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Counter buttons */}
-                <div className="flex items-center gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-[10px] uppercase tracking-wider font-bold text-stone-400">Quantity</span>
-                    <div className="flex items-center bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-lg overflow-hidden h-9">
-                      <button
-                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                        className="px-2.5 hover:bg-stone-150 dark:hover:bg-stone-900 text-stone-500 font-bold cursor-pointer"
-                      >
-                        -
-                      </button>
-                      <span className="w-10 text-center font-bold text-xs text-stone-800 dark:text-stone-100">
-                        {quantity}
-                      </span>
-                      <button
-                        onClick={() => setQuantity((q) => Math.min(product.inventory, q + 1))}
-                        className="px-2.5 hover:bg-stone-150 dark:hover:bg-stone-900 text-stone-500 font-bold cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Action buttons (Add, Buy Now, Wish) */}
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              onClick={() => addToCart(product, quantity, selectedVariant)}
-              disabled={product.inventory === 0}
-              className="flex-1 py-3.5 bg-white border border-gold-500 hover:bg-gold-50 text-gold-700 dark:bg-stone-900 dark:hover:bg-gold-950/30 font-bold rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus:ring-1 focus:ring-gold-500 text-stone-950"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              Add to Basket
-            </button>
-            
-            <button
-              onClick={handleBuyNow}
-              disabled={product.inventory === 0}
-              className="flex-1 py-3.5 bg-gold-500 hover:bg-gold-600 text-stone-950 font-bold rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:shadow-md hover:scale-[1.01] active:scale-95 duration-200"
-            >
-              Buy Now
-            </button>
-
-            <button
-              onClick={() => toggleWishlist(product.id)}
-              className="p-3.5 rounded-xl border border-stone-200 dark:border-stone-700 text-stone-400 hover:text-rose-500 hover:border-rose-300 dark:hover:border-rose-800 transition-colors cursor-pointer"
-              title="Add to Wishlist"
-            >
-              <Heart className={`w-5 h-5 ${isWishlisted ? 'fill-rose-500 text-rose-500' : ''}`} />
-            </button>
-          </div>
-
-          {/* Trust Guarantees indicators */}
-          <div className="pt-6 border-t border-stone-100 dark:border-stone-800 grid grid-cols-2 gap-4 text-xs text-stone-550 dark:text-stone-400">
-            <div className="flex gap-2 items-center">
-              <Shield className="w-4.5 h-4.5 text-gold-600" />
-              <span>Artisans GUILD Certificate Included</span>
-            </div>
-            <div className="flex gap-2 items-center">
-              <RefreshCw className="w-4.5 h-4.5 text-gold-600" />
-              <span>7-Day Secure Return Charter</span>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      {/* Reviews Section */}
-      <section id="review-desk" className="grid grid-cols-1 lg:grid-cols-3 gap-11 items-start">
-        
-        {/* Reviews Summary Column (1/3) */}
-        <div className="lg:col-span-1 border border-stone-150/45 dark:border-stone-850 p-6 rounded-2xl bg-white dark:bg-stone-900 space-y-6">
-          <h2 className="font-serif text-xl font-bold dark:text-stone-100 border-b border-stone-100 dark:border-stone-800 pb-3">
-            Ratings Summary
-          </h2>
-
-          <div className="flex items-center gap-4">
-            <span className="text-4xl font-extrabold text-stone-900 dark:text-gold-200">{product.rating}</span>
+        {!variant ? (
+          <p className="text-sm font-semibold text-stone-600 dark:text-stone-300">This product isn't available to buy right now.</p>
+        ) : (
+          <>
             <div className="space-y-1">
-              <div className="flex text-amber-400">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} className={`w-4 h-4 ${i < Math.floor(product.rating) ? 'fill-current text-amber-400' : 'text-stone-300'}`} />
-                ))}
-              </div>
-              <p className="text-xs text-stone-450 dark:text-stone-400 font-medium">Based on {product.reviews.length} verifies</p>
+              <p className="flex flex-wrap items-baseline gap-x-3 tabular-nums">
+                <span className="text-3xl font-bold text-stone-900 dark:text-white">{rupees(price)}</span>
+                {onSale && (
+                  <>
+                    <s className="text-lg text-stone-500 dark:text-stone-400">{rupees(variant.price)}</s>
+                    <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                      {Math.round((1 - variant.discountedPrice / variant.price) * 100)}% off
+                    </span>
+                  </>
+                )}
+              </p>
+              <p role="status" className={`text-sm font-semibold ${stock <= 0 ? 'text-red-600 dark:text-red-400' : stock <= 5 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                {stock <= 0 ? 'Out of stock' : stock <= 5 ? `Only ${stock} left` : 'In stock'}
+              </p>
             </div>
-          </div>
 
-          {/* Interactive Form for Review dispatch */}
-          <div className="pt-4 border-t border-stone-105 dark:border-stone-800 space-y-4">
-            <h3 className="font-serif font-bold text-stone-850 dark:text-stone-200 text-sm">
-              Submit Patron Feedback
-            </h3>
-
-            {currentUser ? (
-              <form onSubmit={handleReviewSubmit} className="space-y-4 text-xs">
-                {/* Score Selector */}
-                <div className="space-y-2">
-                  <span className="font-semibold text-stone-400 block uppercase tracking-wider">Select Merit Score</span>
-                  <div className="flex gap-1 text-amber-400">
-                    {[1, 2, 3, 4, 5].map((num) => (
-                      <button
-                        type="button"
-                        key={num}
-                        onClick={() => setReviewRating(num)}
-                        className="cursor-pointer transition-transform duration-200 hover:scale-120"
-                      >
-                        <Star className={`w-5 h-5 ${num <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-stone-300'}`} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Comment Box */}
-                <div className="space-y-2">
-                  <span className="font-semibold text-stone-400 block uppercase tracking-wider">Patron Comment</span>
-                  <textarea
-                    rows={4}
-                    value={reviewComment}
-                    required
-                    onChange={(e) => setReviewComment(e.target.value)}
-                    placeholder="Describe craftsmanship quality, packaging weight, authenticity certification..."
-                    className="w-full border border-stone-200 dark:border-stone-800 p-3 rounded-lg bg-stone-50 dark:bg-stone-950 focus:outline-none focus:ring-1 focus:ring-gold-500/50 text-stone-900 dark:text-stone-100"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-stone-950 dark:bg-gold-500 dark:text-stone-950 text-white hover:bg-stone-850 rounded-lg font-bold flex items-center gap-1.5 cursor-pointer ml-auto transition-colors"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  Publish Review
-                </button>
-              </form>
-            ) : (
-              <div className="p-4 bg-amber-50 dark:bg-amber-955/20 text-amber-800 dark:text-amber-205 rounded-lg">
-                <p className="text-xs leading-relaxed mb-3 text-amber-800 dark:text-amber-200">Only registered e-commerce collectors can upload product reviews.</p>
-                <Link to="/account" className="text-xs font-bold underline text-amber-900 dark:text-amber-100 hover:text-gold-500">
-                  Authenticate Account →
-                </Link>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Reviews Feed Column (2/3) */}
-        <div className="lg:col-span-2 border border-stone-150/45 dark:border-stone-850 p-6 rounded-2xl bg-white dark:bg-stone-900">
-          <h2 className="font-serif text-xl font-bold dark:text-stone-100 border-b border-stone-100 dark:border-stone-800 pb-3 mb-6">
-            Collector Feeds
-          </h2>
-
-          {product.reviews.length === 0 ? (
-            <div className="text-center py-10">
-              <p className="text-stone-400 text-sm">This relic has no reviews deposited yet. Be the first to publish a review!</p>
-            </div>
-          ) : (
-            <div className="space-y-6 divide-y divide-stone-100 dark:divide-stone-800 text-amber-400">
-              {product.reviews.map((r, index) => (
-                <div key={r.id || index} className={`pt-6 ${index === 0 ? 'pt-0' : ''}`}>
-                  <div className="flex justify-between items-start mb-2.5">
-                    <div>
-                      <h4 className="font-bold text-stone-950 dark:text-stone-100 text-sm">{r.userName}</h4>
-                      <p className="text-[10px] text-stone-400 mt-0.5 font-medium">{r.date}</p>
+            {groups
+              ? groups.map(({ type, values }) => (
+                  <div key={type} role="group" aria-label={type} className="space-y-2">
+                    <p className="text-sm text-stone-600 dark:text-stone-300">
+                      {type}: <span className="font-semibold text-stone-900 dark:text-stone-100">{valueOf(variant, type)}</span>
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {values.map((value) => {
+                        const match = bestMatch(variants, variant, type, value);
+                        const selected = valueOf(variant, type) === value;
+                        return (
+                          <button key={value} type="button" aria-pressed={selected} onClick={() => choose(selected ? variant : match)} className={choice(selected, (selected ? variant : match).qty > 0)}>
+                            {value}
+                          </button>
+                        );
+                      })}
                     </div>
-                    {/* Stars */}
-                    <div className="flex">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star key={i} className={`w-3.5 h-3.5 ${i < r.rating ? 'fill-current text-amber-400' : 'text-stone-200 dark:text-stone-800'}`} />
+                  </div>
+                ))
+              : variants.length > 1 && (
+                  <div role="group" aria-label="Options" className="space-y-2">
+                    <p className="text-sm text-stone-600 dark:text-stone-300">Options</p>
+                    <div className="flex flex-wrap gap-2">
+                      {variants.map((v) => (
+                        <button key={v.id} type="button" aria-pressed={v.id === variant.id} onClick={() => choose(v)} className={choice(v.id === variant.id, v.qty > 0)}>
+                          {optionValues(v).map((o) => o.value).join(' / ') || v.sku}
+                        </button>
                       ))}
                     </div>
                   </div>
-                  <p className="text-xs text-stone-650 dark:text-stone-350 leading-relaxed italic">
-                    "{r.comment}"
-                  </p>
+                )}
+
+            {stock > 0 && (
+              <div className="flex items-center gap-3 text-sm text-stone-600 dark:text-stone-300">
+                Quantity
+                <div className="flex items-center rounded-lg border border-stone-300 dark:border-stone-700">
+                  <button type="button" aria-label="Decrease quantity" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)} className="p-2.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span aria-live="polite" className="w-9 text-center font-semibold tabular-nums text-stone-900 dark:text-stone-100">{quantity}</span>
+                  <button type="button" aria-label="Increase quantity" disabled={quantity >= limit} onClick={() => setQuantity(quantity + 1)} className="p-2.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                    <Plus className="w-4 h-4" />
+                  </button>
                 </div>
-              ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-3">
+              {stock > 0 && (
+                <>
+                  <button type="button" onClick={() => add(false)} disabled={busy} className="flex-1 min-w-36 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-stone-900 dark:border-stone-100 text-stone-900 dark:text-stone-100 text-sm font-bold cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+                    <ShoppingBag className="w-4 h-4" /> Add to cart
+                  </button>
+                  <button type="button" onClick={() => add(true)} disabled={busy} className="flex-1 min-w-36 px-4 py-3 rounded-xl bg-gold-500 hover:bg-gold-600 text-stone-950 text-sm font-bold cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+                    Buy now
+                  </button>
+                </>
+              )}
+              <button type="button" onClick={() => toggleWishlist(product, variant)} aria-pressed={saved} className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-stone-300 dark:border-stone-700 text-sm font-semibold text-stone-700 dark:text-stone-200 cursor-pointer">
+                <Heart className={`w-4 h-4 ${saved ? 'fill-rose-500 text-rose-500' : ''}`} /> {saved ? 'Saved' : 'Save'}
+              </button>
             </div>
-          )}
-        </div>
+          </>
+        )}
 
-      </section>
-
-      {/* Related Products Slider Deck */}
-      {relatedProducts.length > 0 && (
-        <section className="space-y-8">
-          <div className="text-center space-y-3">
-            <span className="text-[11px] font-bold tracking-widest text-gold-600 uppercase">
-              Similar Craft Lines
-            </span>
-            <h2 className="font-serif text-2xl md:text-3xl font-bold text-stone-900 dark:text-stone-100">
-              Complete Your Adornment
-            </h2>
-            <div className="w-12 h-0.5 bg-gold-500 mx-auto" />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {relatedProducts.map((p) => (
-              <ProductCard key={p.id} product={p} />
+        {product.description && (
+          <section className="pt-6 border-t border-stone-200 dark:border-stone-800 space-y-2">
+            <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">Description</h2>
+            <p className="text-sm leading-relaxed whitespace-pre-line break-words text-stone-600 dark:text-stone-300">{product.description}</p>
+          </section>
+        )}
+        {details.length > 0 && (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
+            {details.map(([label, value]) => (
+              <React.Fragment key={label}>
+                <dt className="text-stone-500 dark:text-stone-400">{label}</dt>
+                <dd className="text-stone-800 dark:text-stone-200 break-words">{value}</dd>
+              </React.Fragment>
             ))}
+          </dl>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// /product/:id takes the product's slug or its id, and ?option=<variant id>.
+export const ProductDetail = () => {
+  const { id } = useParams();
+  const [state, setState] = useState({ status: 'loading' });
+  const [related, setRelated] = useState([]);
+  const [attempt, setAttempt] = useState(0);
+  const [summary, setSummary] = useState(null);
+
+  useEffect(() => {
+    let current = true;
+    setState({ status: 'loading' });
+    setRelated([]);
+    setSummary(null);
+    (async () => {
+      try {
+        const product = (await getPublicProduct(id)).data.data;
+        if (!current) return;
+        setState({ status: 'ready', product });
+        const more = await getPublicProducts({ category: product.categoryId, pageSize: 5 }).catch(() => null);
+        if (current) setRelated((more?.data.data.products ?? []).filter((p) => p.id !== product.id).slice(0, 4));
+      } catch (error) {
+        if (current) setState({ status: error.response?.status === 404 ? 'missing' : 'error' });
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [id, attempt]);
+
+  if (state.status === 'loading') {
+    return <Message><p role="status" className="inline-flex items-center gap-2 text-sm"><Loader2 className="w-4 h-4 animate-spin" /> Loading product…</p></Message>;
+  }
+  if (state.status === 'missing') {
+    return (
+      <Message>
+        <h1 className="font-serif text-2xl font-bold text-stone-900 dark:text-white">Product not found</h1>
+        <p className="text-sm">It may have been removed, or the link may be wrong.</p>
+        <Link to="/shop" className="inline-block px-4 py-2.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-bold text-xs">Browse products</Link>
+      </Message>
+    );
+  }
+  if (state.status === 'error') {
+    return (
+      <Message>
+        <p role="alert" className="text-sm">
+          We couldn't load this product.{' '}
+          <button type="button" onClick={() => setAttempt(attempt + 1)} className="underline font-semibold cursor-pointer">Try again</button>
+        </p>
+      </Message>
+    );
+  }
+
+  const { product } = state;
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-14">
+      <ProductView key={product.id} product={product} summary={summary ?? product} />
+      <ProductReviews key={`reviews-${product.id}`} productId={product.id} onSummary={setSummary} />
+      {related.length > 0 && (
+        <section className="space-y-5">
+          <h2 className="font-serif text-xl font-bold text-stone-900 dark:text-stone-100">More in {product.category?.name}</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {related.map((p) => <ProductCard key={p.id} product={p} />)}
           </div>
         </section>
       )}
-
     </div>
   );
 };

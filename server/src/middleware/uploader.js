@@ -3,6 +3,21 @@ const path = require("path");
 const fs = require("fs");
 const { randomUUID } = require("crypto");
 
+// Photo formats only. SVG is left out: it can carry scripts.
+const IMAGE_TYPES = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "image/avif": ".avif",
+};
+
+const unsupportedFile = () => {
+  const error = new Error("Only JPG, PNG, WebP, GIF or AVIF images can be uploaded.");
+  error.code = "UNSUPPORTED_FILE";
+  return error;
+};
+
 const createUploader = (folder) => {
   const storage = multer.diskStorage({
     destination: (req, file, cb) => {
@@ -20,7 +35,8 @@ const createUploader = (folder) => {
     },
 
     filename: (req, file, cb) => {
-      const filename = `${randomUUID()}${path.extname(file.originalname)}`;
+      // The extension comes from the checked type, never the uploaded name.
+      const filename = `${randomUUID()}${IMAGE_TYPES[file.mimetype]}`;
 
       req.uploadedFiles ??= [];
 
@@ -37,10 +53,12 @@ const createUploader = (folder) => {
     storage,
     limits: {
       fileSize: 5 * 1024 * 1024, // 5 MB
+      files: 50,
+      fields: 200,
     },
     fileFilter(req, file, cb) {
-      if (!file.mimetype.startsWith("image/")) {
-        return cb(new Error("Only image files are allowed."));
+      if (!IMAGE_TYPES[file.mimetype]) {
+        return cb(unsupportedFile());
       }
       cb(null, true);
     },

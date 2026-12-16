@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../contexts/AppContext.jsx';
 import AddProductTemp from "../pages/admin/product/addProduct.jsx";
 const apiUrl = import.meta.env.VITE_API_URL;
@@ -14,9 +14,36 @@ import {
   CirclePlus,
 } from "lucide-react";
 import ProductListing from "./admin/product/productListing.jsx";
-import { object } from "motion/react-client";
 import Filters from './common/Filters.jsx';
-import Pagination from './common/pagination.jsx';
+import Pagination from './common/Pagination.jsx';
+
+// Fresh objects every time: sharing one variant object between rows (or
+// between form openings) made edits leak from one form into the next.
+const newVariant = () => ({
+  images: [],
+  sku: "",
+  price: "",
+  discountedPrice: "",
+  qty: "",
+  material: "",
+  style: "",
+  attributes: [
+    {
+      variantType: "",
+      variantValue: "",
+    },
+  ],
+});
+const newForm = () => ({
+  title: "",
+  categoryId: "",
+  description: "",
+  isEnabled: "true",
+  images: [],
+  variants: [newVariant()],
+});
+// The form needs every category, not the first page of 5.
+const ALL_CATEGORIES = { pageSize: 100 };
 
 
 export const AdminProducts = () => {
@@ -34,29 +61,8 @@ export const AdminProducts = () => {
   // Dialog states
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
-  const emptyVariant = {
-    images: [],
-    sku: "",
-    price: "",
-    discountedPrice: "",
-    qty: "",
-    material: "",
-    style: "",
-    attributes: [
-      {
-        variantType: "",
-        variantValue: "",
-      },
-    ],
-  };
-  const [formState, setFormState] = useState({
-    title: "",
-    categoryId: "",
-    description: "",
-    isEnabled : "",
-    images: [],
-    variants: [emptyVariant],
-  });
+  const [formState, setFormState] = useState(newForm);
+  const [isSaving, setIsSaving] = useState(false);
   const [newPrimaryImages, setNewPrimaryImages] = useState([]);
   const [deletedProductMediaIds, setDeletedProductMediaIds] = useState([]);
   const [deletedVariantIds, setDeletedVariantIds] = useState([]);
@@ -66,50 +72,29 @@ export const AdminProducts = () => {
   const addVariantRow = () => {
     setFormState((prev) => ({
       ...prev,
-      variants: [
-        ...prev.variants,
-        {
-          images: [],
-          sku: "",
-          price: "",
-          discountedPrice: "",
-          qty: "",
-          material: "",
-          style: "",
-          attributes: [
-            {
-              variantType: "",
-              variantValue: "",
-            },
-          ],
-        },
-      ],
+      variants: [...prev.variants, newVariant()],
     }));
   };
-  const resetForm = () => {
-    setFormState({
-      images: [],
-      sku: "",
-      price: "",
-      discountedPrice: "",
-      qty: "",
-      material: "",
-      style: "",
-      attributes: [
-        {
-          variantType: "",
-          variantValue: "",
-        },
-      ],
-    });
+  // Clears what a previous add/edit left behind, so ids marked for deletion
+  // on one product are never sent with another product's save.
+  const resetEditTracking = () => {
+    setNewPrimaryImages([]);
+    setDeletedProductMediaIds([]);
+    setDeletedVariantIds([]);
+    setDeletedVariantAttributes([]);
+    setPrimaryProductMediaId(null);
   };
 
   const handleOpenAdd = () => {
-    //resetForm();
+    resetEditTracking();
+    setEditingProduct(null);
+    setFormState(newForm());
     setIsAddOpen(true);
-    loadCategories();
+    loadCategories(ALL_CATEGORIES);
   };
   const handleOpenEdit = (product) => {
+    resetEditTracking();
+    loadCategories(ALL_CATEGORIES);
     setEditingProduct(product);
     const variants = product.variants.map((variant) => {
       
@@ -121,7 +106,6 @@ export const AdminProducts = () => {
           variantType: attribute.value.variantType.name,
         };
       });
-      console.log(variant);
       if (attributes.length == 0) {
          attributes = [{
           variantValue: "",
@@ -139,10 +123,10 @@ export const AdminProducts = () => {
         id: variant.id,
         sku: variant.sku,
         price: variant.price,
-        discountedPrice: variant.discountedPrice,
+        discountedPrice: variant.discountedPrice ?? "",
         qty: variant.qty,
-        material: variant.material,
-        style: variant.style,
+        material: variant.material ?? "",
+        style: variant.style ?? "",
         attributes: attributes,
         images: variantImages,
       };
@@ -161,33 +145,40 @@ export const AdminProducts = () => {
     setFormState({
       images: primaryImages,
       title: product.title,
-      isEnabled: product.isEnabled,
-      description: product.description,
-      categoryId: product.categoryId,
+      isEnabled: String(product.isEnabled),
+      description: product.description ?? "",
+      categoryId: String(product.categoryId ?? ""),
       variants: variants,
     });
   };
 
-  const handleFormSubmit = (e) => {
+  // Waits for the save: the form stays open (with what was typed) when the
+  // server rejects it, and the list reloads only after the change is saved.
+  const handleFormSubmit = async (e) => {
     e.preventDefault();
-    if (editingProduct == null) {
-      addProduct(formState);
-    } else {
-      console.log(primaryProductMediaId);
-      console.log(formState.images);
-      updateProduct(
-        editingProduct.id,
-        formState,
-        deletedProductMediaIds,
-        deletedVariantIds,
-        primaryProductMediaId,
-        deletedVariantAttributes
-      );
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const saved =
+        editingProduct == null
+          ? await addProduct(formState)
+          : await updateProduct(
+              editingProduct.id,
+              formState,
+              deletedProductMediaIds,
+              deletedVariantIds,
+              primaryProductMediaId,
+              deletedVariantAttributes,
+            );
+      if (saved) {
+        setIsAddOpen(false);
+        setEditingProduct(null);
+        resetEditTracking();
+        await loadProducts(filters);
+      }
+    } finally {
+      setIsSaving(false);
     }
-    setIsAddOpen(false);
-    setEditingProduct(null)
-    loadProducts(filters);
-
   };
   const filterConfig = [
     {
@@ -236,16 +227,20 @@ export const AdminProducts = () => {
         width: "md",
     },
   ];
-  console.log(filterConfig)
   const [filters, setFilters] = useState({
     status: "",
     search: "",
     minPrice: "",
     maxPrice: "",
     category: "",
-    page: products?.pagination?.page,
-    pageSize: products?.pagination?.limit
+    page: 1,
   });
+  // Load the admin list here: the app may have loaded the store's list
+  // (no status or deleted products) before the admin logged in.
+  useEffect(() => {
+    loadProducts(filters);
+    loadCategories(ALL_CATEGORIES);
+  }, []);
   const handleFilterChange = (name, value) => {
     setFilters((prev) => ({
         ...prev,
@@ -254,47 +249,48 @@ export const AdminProducts = () => {
   };
   
   const handleApplyFilters = () => {
-     loadProducts(filters);
+    const next = { ...filters, page: 1 };
+    setFilters(next);
+    loadProducts(next);
   };
   const handleClearFilters = () => {
-    setFilters({  status: "",
-    search: "",
-    minPrice: "",
-    maxPrice: "",
-    category: "",})
-    loadProducts();
-  }
-const handlePageChange = async (page) => {
-    setPagination((prev) => ({
-        ...prev,
-        page,
-    }));
-    loadProducts({
-        ...filters,
-        page,
-        pageSize: pagination.pageSize,
-    });
-};
+    const cleared = {
+      status: "",
+      search: "",
+      minPrice: "",
+      maxPrice: "",
+      category: "",
+      page: 1,
+    };
+    setFilters(cleared);
+    loadProducts(cleared);
+  };
+  // Keep the page in the filters so saving, deleting or restoring reloads
+  // the page the admin is on.
+  const handlePageChange = async (page) => {
+    const next = { ...filters, page };
+    setFilters(next);
+    loadProducts(next);
+  };
   return (
     <div className="space-y-6">
       {/* Title Header bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-stone-150/45 dark:border-stone-850 pb-5 h-fit">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-stone-100/45 dark:border-stone-800 pb-5 h-fit">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#4B0011] dark:text-stone-105">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#4B0011] dark:text-stone-100">
             Inventory Catalog
           </h1>
           <p className="text-xs text-stone-500">
-            Regulate active product entries, Sku stock limits, and promo ratings
-            weights.
+            Add products, change prices and keep stock up to date.
           </p>
         </div>
 
         <button
           onClick={handleOpenAdd}
-          className="px-5 py-3 rounded-xl bg-stone-950 dark:bg-gold-505 dark:bg-gold-500 dark:text-stone-950 hover:bg-stone-850 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-md transition-all active:scale-95"
+          className="px-5 py-3 rounded-xl bg-stone-950 dark:bg-gold-500 dark:text-stone-950 hover:bg-stone-800 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-md transition-all active:scale-95"
         >
           <Plus className="w-5 h-5 hover:scale-110 transition-transform" />
-          Acquire New Product
+          Add product
         </button>
       </div>
       <Filters   
@@ -344,6 +340,7 @@ const handlePageChange = async (page) => {
           setFormState={setFormState}
           setPrimaryProductMediaId={setPrimaryProductMediaId}
           setDeletedVariantAttributes={setDeletedVariantAttributes}
+          isSaving={isSaving}
         />
       )}
     </div>

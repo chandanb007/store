@@ -8,6 +8,7 @@ import { ProductListing } from './pages/ProductListing.jsx';
 import { ProductDetail } from './pages/ProductDetail.jsx';
 import { Cart } from './pages/Cart.jsx';
 import { Checkout } from './pages/Checkout.jsx';
+import { WishlistPage } from './components/Wishlist.jsx';
 import { UserAccount } from './pages/UserAccount.jsx';
 import { AdminDashboard } from './pages/AdminDashboard.jsx';
 import { AdminProducts } from './pages/AdminProducts.jsx';
@@ -15,8 +16,13 @@ import { AdminTheme } from './pages/AdminTheme.jsx';
 import { AdminCategories } from './pages/admin/category/Categories.jsx';
 import { NotificationToast } from './components/NotificationToast.jsx';
 import Success from './pages/success.jsx'
+import { TrackOrder } from './pages/TrackOrder.jsx';
 import ScrollToTop from './scrollToTop.jsx';
-import {OrderListing} from './pages/admin/order/orderListing.jsx';
+import {OrderListing} from './pages/admin/order/OrderListing.jsx';
+import { Customers } from './pages/admin/customer/Customers.jsx';
+import { Reviews } from './pages/admin/review/Reviews.jsx';
+import { Coupons } from './pages/admin/coupon/Coupons.jsx';
+import { ReportsHub } from './pages/admin/reports/ReportsHub.jsx';
 
 
 export default function App() {
@@ -32,8 +38,10 @@ export default function App() {
             <Route path="product/:id" element={<ProductDetail />} />
             <Route path="cart" element={<Cart />} />
             <Route path="checkout" element={<Checkout />} />
+            <Route path="wishlist" element={<WishlistPage />} />
             <Route path="account" element={<UserAccount />} />
             <Route path="/success/:orderNumber" element={<Success />} />
+            <Route path="tracking/:orderNumber" element={<TrackOrder />} />
           </Route>
 
           {/* Administrative Registry */}
@@ -44,18 +52,10 @@ export default function App() {
             <Route path="categories" element={<AdminCategories />} />
             <Route path="theme" element={<AdminTheme />} />
             <Route path="orders" element={<OrderListing />} />
-            <Route path="customers" element={
-              <div className="bg-white dark:bg-stone-900 border border-stone-150 dark:border-stone-850 p-8 rounded-2xl shadow-sm text-center">
-                <h2 className="font-serif text-xl font-bold text-stone-900 dark:text-white mb-2 font-sans">Customer Ledger Accounts</h2>
-                <p className="text-xs text-stone-400 font-sans font-semibold">Patron registration logbook is active. All current accounts are cleared for secure checkout.</p>
-              </div>
-            } />
-            <Route path="reports" element={
-              <div className="bg-white dark:bg-stone-900 border border-stone-150 dark:border-stone-850 p-8 rounded-2xl shadow-sm text-center">
-                <h2 className="font-serif text-xl font-bold text-[#4B0011] dark:text-white mb-2 font-sans">Registry Reports Hub</h2>
-                <p className="text-xs text-stone-400 font-sans font-semibold">Quarterly audit documentation and growth parameters are synchronized with local administrative records.</p>
-              </div>
-            } />
+            <Route path="customers" element={<Customers />} />
+            <Route path="reviews" element={<Reviews />} />
+            <Route path="coupons" element={<Coupons />} />
+            <Route path="reports" element={<ReportsHub />} />
           </Route>
 
           {/* Catch-all Fallback */}

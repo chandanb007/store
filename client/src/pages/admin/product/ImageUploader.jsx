@@ -1,4 +1,5 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
+import { photo } from "../../../utils/photo.js";
 import { useDropzone } from "react-dropzone";
 import { Trash2, Sparkles, CircleCheckBig } from "lucide-react";
 
@@ -13,8 +14,13 @@ function ImageUploader({
   primary,
 }) {
   const { getRootProps, getInputProps } = useDropzone({
+    // The same formats the server accepts (no SVG).
     accept: {
-      "image/*": [],
+      "image/jpeg": [],
+      "image/png": [],
+      "image/webp": [],
+      "image/gif": [],
+      "image/avif": [],
     },
     multiple,
     onDrop: (acceptedFiles) => {
@@ -39,20 +45,24 @@ function ImageUploader({
       setDeletedProductMediaIds((ids) => [...ids, file.productMediaId]);
     }
 
+    if (file.preview) URL.revokeObjectURL(file.preview);
+
     const updatedImages = images.filter((_, i) => i !== imageIndex);
 
     onChange(updatedImages);
   };
 
+  // Free the previews when the form closes, not on every change: the photos
+  // already chosen are still on screen when another one is added.
+  const latestImages = useRef(images);
+  latestImages.current = images;
   useEffect(() => {
     return () => {
-      images?.forEach((file) => {
-        if (file.preview) {
-          URL.revokeObjectURL(file.preview);
-        }
+      latestImages.current?.forEach((file) => {
+        if (file.preview) URL.revokeObjectURL(file.preview);
       });
     };
-  }, [images]);
+  }, []);
 
   return (
     <div>
@@ -72,13 +82,12 @@ function ImageUploader({
         <aside className="flex flex-wrap gap-3 mt-4 p-3 border rounded-lg">
           {images.map((file, index) => (
             <div
-              dataId= {file.id ?? "test"}
-              key={file.productMediaId || file.name || index}
+              key={file.productMediaId || file.preview || index}
               className="group relative w-28 h-28 rounded-lg overflow-hidden border border-stone-200 dark:border-stone-700 bg-stone-100"
             >
               {/* Image */}
               <img
-                src={file.preview || file.url}
+                src={file.preview || photo(file.url, 240)}
                 alt={file.name || "Image"}
                 className="w-full h-full object-cover"
               />
@@ -100,6 +109,7 @@ function ImageUploader({
               )}
               {primary == true && file.isPrimary === false && file.isExisting ? (
                 <button
+                  type="button" /* a plain button would save the whole form */
                   onClick={(e) => {
                      setPrimaryImage(index);
                   }}

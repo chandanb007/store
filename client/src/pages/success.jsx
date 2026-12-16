@@ -1,6 +1,8 @@
 import React,{ useEffect,useMemo,useState } from "react";
+import { photo } from "../utils/photo.js";
 import { Link,useLocation,useParams } from "react-router-dom";
 import { useApp } from "../contexts/AppContext.jsx";
+import { InvoiceButton } from "../components/InvoiceButton.jsx";
 import {
   CheckCircle2,
   Package,
@@ -149,7 +151,7 @@ const Success = () => {
 
               {/* Order Number */}
               <div className="flex items-start gap-3">
-                <div className="p-2 rounded-lg bg-gold-50 dark:bg-gold-950/30">
+                <div className="p-2 rounded-lg bg-gold-50 dark:bg-gold-900/30">
                   <Package className="w-4 h-4 text-gold-600" />
                 </div>
 
@@ -243,7 +245,7 @@ const Success = () => {
 
               <div className="flex items-center gap-3 mb-6">
 
-                <div className="p-2 rounded-lg bg-gold-50 dark:bg-gold-950/30">
+                <div className="p-2 rounded-lg bg-gold-50 dark:bg-gold-900/30">
                   <Truck className="w-5 h-5 text-gold-600" />
                 </div>
 
@@ -384,10 +386,9 @@ const Success = () => {
 
                     {/* Product Image */}
                     <div className="w-20 h-20 rounded-xl bg-stone-100 dark:bg-stone-800 overflow-hidden flex-shrink-0">
-                            {console.log(item?.variant?.productMedia[0]?.media?.url)}
                             {item?.variant?.productMedia[0]?.media?.url ? (
                         <img
-                                    src={item?.variant?.productMedia[0]?.media?.url}
+                                    src={photo(item.variant.productMedia[0].media.url, 240)}
                                     alt={item.productTitle}
                           className="w-full h-full object-cover"
                         />
@@ -634,14 +635,28 @@ const Success = () => {
             ACTIONS
         ====================================================== */}
         <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-                  {console.log(currentUser.role)}
           <Link
-            to={currentUser.role != 'ADMIN' ?  `/orders` : "/admin/orders"}
+            to={currentUser?.role === "ADMIN" ? "/admin/orders" : "/account?tab=orders"}
             className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-stone-950 font-bold text-sm transition-all shadow-sm hover:shadow-md"
           >
             View My Orders
             <ArrowRight className="w-4 h-4" />
           </Link>
+
+          {orderData.orderNumber && (
+            <Link
+              to={`/tracking/${orderData.orderNumber}`}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 font-semibold text-sm hover:bg-stone-50 dark:hover:bg-stone-800 transition-all"
+            >
+              <Truck className="w-4 h-4" />
+              Track Order
+            </Link>
+          )}
+
+          <InvoiceButton
+            order={orderData}
+            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 font-semibold text-sm hover:bg-stone-50 dark:hover:bg-stone-800 transition-all"
+          />
 
           <Link
             to="/shop"

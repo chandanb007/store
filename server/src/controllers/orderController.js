@@ -12,7 +12,8 @@ const getUserOrders = async (req, res, next) => {
 };
 const getOrderById = async (req, res, next) => {
   try {
-    const order = await orderService.getOrderById(req.params.id);
+    // Customers only get their own orders.
+    const order = await orderService.getOrderById(req.params.id, req.user);
     return success(res, null, order);
   } catch (error) {
     next(error);
@@ -20,7 +21,10 @@ const getOrderById = async (req, res, next) => {
 };
 const getOrderByOrderNumber = async (req, res, next) => {
   try {
-    const order = await orderService.getOrderByOrderNumber(req.params.orderNumber);
+    const order = await orderService.getOrderByOrderNumber(
+      req.params.orderNumber,
+      req.user,
+    );
     return success(res, null, order);
   } catch (error) {
     next(error);
@@ -31,7 +35,7 @@ const cancelOrder = async (req, res, next) => {
     const order = await orderService.cancelOrder(
       req.params.id,
       req.user.userId,
-      req.body.remark,
+      typeof req.body?.remark === "string" ? req.body.remark.slice(0, 200) : undefined,
     );
     return success(res, null, order);
   } catch (error) {
@@ -40,13 +44,11 @@ const cancelOrder = async (req, res, next) => {
 };
 const getOrderInvoice = async (req, res, next) => {
   try {
-    const response = await getInvoice(req.params.id, req.user.userId);
+    const { pdf, invoiceNumber } = await getInvoice(req.params.id, req.user);
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename=invoice-Invoice.pdf`,
-    );
-    res.send(response);
+    res.setHeader("Content-Disposition", `attachment; filename="${invoiceNumber}.pdf"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(Buffer.from(pdf));
   } catch (error) {
     next(error);
   }

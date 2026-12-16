@@ -28,18 +28,24 @@ const validateCoupon = async (db,code,subtotal) => {
         coupon.minimumAmount !== null &&
         Number(subtotal) < coupon.minimumAmount
     ) {
-        throw new AppError(`Coupon is only applicable of minimum amount  ${coupon.minimumAmount}`, 400);
+        throw new AppError(`This coupon needs a cart total of at least ₹${coupon.minimumAmount.toLocaleString("en-IN")}.`, 400);
     }
     return coupon;
 };
 const validateCouponUsage = async(db,couponId,usagePerUser,userId) => {
-    let couponUsageCount = await db.couponUsage.count({  //TODO change after testing done
+    let couponUsageCount = await db.couponUsage.count({
         where: { couponId : Number(couponId),
             userId : Number(userId)
         }
     });
-    if (couponUsageCount !== null &&  Number(usagePerUser) === couponUsageCount ){
-        throw new AppError(`Coupon is only applicable for user only  ${usagePerUser} time/s`, 400);
+    // No per-customer limit set means unlimited.
+    if (usagePerUser && couponUsageCount >= Number(usagePerUser)) {
+        throw new AppError(
+            usagePerUser == 1
+                ? "You've already used this coupon."
+                : `This coupon can be used ${usagePerUser} times per customer, and you've used it ${couponUsageCount} times.`,
+            400,
+        );
     }
     return couponUsageCount;
 }

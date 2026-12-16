@@ -30,6 +30,7 @@ model User {
   orders            Order[]
   carts             Cart[]
   wishList          WishList?
+  reviews           Review[]
   couponAssignments CouponAssignment[]
   couponUsages      CouponUsage[]
   createdAt         DateTime           @default(now())
@@ -84,6 +85,7 @@ model Product {
   inventoryTransactions InventoryTransaction[]
   orderItem             OrderItem[]
   variants              ProductVariant[]
+  reviews               Review[]
   deletedAt             DateTime?
   @@index([categoryId])
   @@index([slug])
@@ -110,6 +112,10 @@ model ProductMedia {
 
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([productId])
+  @@index([variantId])
+  @@index([mediaId])
 }
 
 enum AddressType {
@@ -137,6 +143,8 @@ model Address {
   createdAt  DateTime    @default(now())
   deletedAt  DateTime?
   updatedAt  DateTime    @updatedAt
+
+  @@index([userId])
 }
 
 enum OrderStatus {
@@ -180,6 +188,9 @@ model Order {
   invoiceDate           DateTime?
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 model OrderItem {
@@ -196,6 +207,10 @@ model OrderItem {
   qty          Int
   unitPrice    Int
   totalPrice   Int
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([variantId])
 }
 
 enum InventoryTransactionType {
@@ -241,6 +256,8 @@ model ProductVariant {
   productMedia    ProductMedia[]
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
+
+  @@index([productId])
 }
 
 model VariantType {
@@ -269,6 +286,8 @@ model ProductVariantValue {
 
   variant   ProductVariant @relation(fields: [variantId], references: [id])
   value     VariantValue   @relation(fields: [valueId], references: [id])
+
+  @@index([variantId])
 }
 
 model Cart {
@@ -405,4 +424,25 @@ model OrderStatusHistory {
   status    OrderStatus
   remarks   String?
   createdAt DateTime    @default(now())
+
+  @@index([orderId])
+}
+
+// One per customer and product. Only customers with a delivered order for the
+// product can write one (checked in reviewService).
+model Review {
+  id        Int      @id @default(autoincrement())
+  productId Int
+  userId    Int
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int // 1 to 5
+  comment   String?
+  isHidden  Boolean  @default(false) // hidden by an admin
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, userId])
+  @@index([productId, isHidden])
+  @@index([userId])
 }

@@ -1,10 +1,17 @@
-const wishListController = require("../controllers/wishListController.js");
-const { auth,allowRoles } = require("../middleware/auth.js");
 const express = require("express");
-const router = express.Router();
-//public endpoint
-router.post("/",auth,allowRoles('ADMIN'), wishListController.createOrUpdateWishList);
-router.get("/",auth,allowRoles('ADMIN'), wishListController.getWishList);
+const wishListController = require("../controllers/wishListController.js");
+const { auth, allowRoles } = require("../middleware/auth.js");
+const validate = require("../middleware/validate");
+const { addToWishListSchema } = require("../validators/wishListValidator");
 
-router.delete("/:id",auth,allowRoles('ADMIN'), wishListController.deleteWishListItem);
+const router = express.Router();
+
+// Public: prices and stock for a signed-out shopper's list. Nothing is stored.
+router.get("/details", wishListController.getDetails);
+
+router.use(auth, allowRoles("CUSTOMER", "ADMIN"));
+router.get("/", wishListController.getWishList);
+router.post("/", validate(addToWishListSchema), wishListController.addItems);
+router.delete("/:variantId", wishListController.removeItem);
+
 module.exports = router;
