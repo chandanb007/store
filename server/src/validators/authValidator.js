@@ -30,4 +30,11 @@ const updateMeSchema = Joi.object({
     .messages({ "string.pattern.base": "Enter a 10-digit mobile number." }),
 }).min(1);
 
-module.exports = { registerSchema, loginSchema, updateMeSchema };
+const changePasswordSchema = Joi.object({
+  currentPassword: Joi.string().max(200).required()
+    .messages({ "any.required": "Enter your current password.", "string.empty": "Enter your current password." }),
+  newPassword: Joi.string().min(8).max(72).required()
+    .messages({ "string.min": "Use at least 8 characters for your new password.", "any.required": "Choose a new password.", "string.empty": "Choose a new password." }),
+});
+
+module.exports = { registerSchema, loginSchema, updateMeSchema, changePasswordSchema };

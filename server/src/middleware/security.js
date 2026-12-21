@@ -9,6 +9,12 @@ const securityHeaders = (req, res, next) => {
   res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
   // API responses and uploads are never pages: block scripts if one is opened.
   res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  // Over HTTPS, browsers must keep using HTTPS for this site.
+  if (req.secure) res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  // Orders, addresses and profiles must not be kept by browsers or proxies.
+  if (req.path.startsWith("/api/")) res.setHeader("Cache-Control", "no-store");
   next();
 };
 

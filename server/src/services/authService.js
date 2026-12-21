@@ -3,16 +3,27 @@ const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const AppError = require("../utils/appError");
+const { passwordStamp } = require("../helpers/passwordStamp");
+
+// bcrypt work factor: each step doubles the time needed to guess a password.
+const HASH_ROUNDS = 12;
 
 // A valid bcrypt hash of a random value, compared when no account matches so
 // the response time doesn't reveal which emails are registered.
-const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 10);
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), HASH_ROUNDS);
+
+const signToken = (user) =>
+  jwt.sign(
+    { userId: user.id, role: user.role, pv: passwordStamp(user.password) },
+    process.env.JWT_SECRET,
+    { algorithm: "HS256", expiresIn: "7d" },
+  );
 
 const PUBLIC_USER = { id: true, firstName: true, lastName: true, email: true, mobile: true, role: true };
 
 // The body has already been checked by validators/authValidator.js.
 const register = async (data) => {
-  const hashedPassword = await bcrypt.hash(data.password, 10);
+  const hashedPassword = await bcrypt.hash(data.password, HASH_ROUNDS);
   // Only safe fields go back: never the password hash.
   return prisma.user.create({
     data: {
@@ -39,11 +50,13 @@ const login = async ({ email, password }) => {
     throw new AppError("This account has been blocked. Please contact support.", 403);
   }
 
-  const token = jwt.sign(
-    { userId: user.id, role: user.role },
-    process.env.JWT_SECRET,
-    { algorithm: "HS256", expiresIn: "7d" },
-  );
+  // Passwords saved with a weaker setting are upgraded at sign-in, the only
+  // time the plain password is known.
+  if (bcrypt.getRounds(user.password) < HASH_ROUNDS) {
+    user.password = await bcrypt.hash(password, HASH_ROUNDS);
+    await prisma.user.update({ where: { id: user.id }, data: { password: user.password } });
+  }
+  const token = signToken(user);
 
   return {
     token,
@@ -71,7 +84,24 @@ const updateMe = async (userId, changes) => {
   });
 };
 
+// Needs the current password. Signs out every other device; this one gets a new token.
+const changePassword = async (userId, { currentPassword, newPassword }) => {
+  const user = await prisma.user.findUnique({ where: { id: Number(userId) } });
+  if (!user || !(await bcrypt.compare(currentPassword, user.password))) {
+    throw new AppError("Your current password is not correct.", 400);
+  }
+  if (await bcrypt.compare(newPassword, user.password)) {
+    throw new AppError("Choose a password different from your current one.", 400);
+  }
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { password: await bcrypt.hash(newPassword, HASH_ROUNDS) },
+  });
+  return { token: signToken(updated) };
+};
+
 module.exports = {
+  changePassword,
   register,
   login,
   me,

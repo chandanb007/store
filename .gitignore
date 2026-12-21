@@ -1,0 +1,9 @@
+node_modules/
+# Databases, backups and saved settings hold customer data: never commit them
+*.db
+*.db-journal
+*.db-wal
+server/data/
+.env
+.env.*
+!.env.example

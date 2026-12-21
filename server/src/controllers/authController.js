@@ -40,7 +40,17 @@ const updateMe = async (req, res, next) => {
   }
 };
 
+const changePassword = async (req, res, next) => {
+  try {
+    const result = await authService.changePassword(req.user.userId, req.body);
+    return success(res, "Your password has been changed. Other devices have been signed out.", result, 200);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
+    changePassword,
     updateMe,
     login,
     register,

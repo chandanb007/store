@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const prisma = require("../config/prisma.js");
+const { passwordStamp } = require("../helpers/passwordStamp");
 
 const auth = async (req, res, next) => {
   try {
@@ -21,16 +22,22 @@ const auth = async (req, res, next) => {
     // token issued before they were blocked.
     const user = await prisma.user.findUnique({
       where: { id: Number(decoded.userId) },
-      select: { isEnabled: true, role: true },
+      select: { isEnabled: true, role: true, password: true },
     });
     if (!user || !user.isEnabled) {
       return res.status(401).json({
         message: "This account has been blocked. Please contact support."
       });
     }
+    // A new password signs out every device that used the old one.
+    if (decoded.pv !== passwordStamp(user.password)) {
+      return res.status(401).json({
+        message: "Your password was changed. Please sign in again."
+      });
+    }
 
     // The role comes from the database, so a role change applies at once.
-    req.user = { ...decoded, role: user.role };
+    req.user = { userId: decoded.userId, role: user.role };
 
     next();
 

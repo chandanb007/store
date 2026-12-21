@@ -1,8 +1,7 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider } from './contexts/AppContext.jsx';
 import { ShopLayout } from './layouts/ShopLayout.jsx';
-import { AdminLayout } from './layouts/AdminLayout.jsx';
 import { Home } from './pages/Home.jsx';
 import { ProductListing } from './pages/ProductListing.jsx';
 import { ProductDetail } from './pages/ProductDetail.jsx';
@@ -10,20 +9,26 @@ import { Cart } from './pages/Cart.jsx';
 import { Checkout } from './pages/Checkout.jsx';
 import { WishlistPage } from './components/Wishlist.jsx';
 import { UserAccount } from './pages/UserAccount.jsx';
-import { AdminDashboard } from './pages/AdminDashboard.jsx';
-import { AdminProducts } from './pages/AdminProducts.jsx';
-import { AdminTheme } from './pages/AdminTheme.jsx';
-import { AdminCategories } from './pages/admin/category/Categories.jsx';
 import { NotificationToast } from './components/NotificationToast.jsx';
 import Success from './pages/success.jsx'
 import { TrackOrder } from './pages/TrackOrder.jsx';
 import ScrollToTop from './scrollToTop.jsx';
-import {OrderListing} from './pages/admin/order/OrderListing.jsx';
-import { Customers } from './pages/admin/customer/Customers.jsx';
-import { Reviews } from './pages/admin/review/Reviews.jsx';
-import { Coupons } from './pages/admin/coupon/Coupons.jsx';
-import { ReportsHub } from './pages/admin/reports/ReportsHub.jsx';
+// Admin screens are downloaded only when an admin opens them, so shoppers'
+// browsers never receive the admin code.
+const AdminLayout = lazy(() => import('./layouts/AdminLayout.jsx').then((m) => ({ default: m.AdminLayout })));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard.jsx').then((m) => ({ default: m.AdminDashboard })));
+const AdminProducts = lazy(() => import('./pages/AdminProducts.jsx').then((m) => ({ default: m.AdminProducts })));
+const AdminTheme = lazy(() => import('./pages/AdminTheme.jsx').then((m) => ({ default: m.AdminTheme })));
+const AdminCategories = lazy(() => import('./pages/admin/category/Categories.jsx').then((m) => ({ default: m.AdminCategories })));
+const OrderListing = lazy(() => import('./pages/admin/order/OrderListing.jsx').then((m) => ({ default: m.OrderListing })));
+const Customers = lazy(() => import('./pages/admin/customer/Customers.jsx').then((m) => ({ default: m.Customers })));
+const Reviews = lazy(() => import('./pages/admin/review/Reviews.jsx').then((m) => ({ default: m.Reviews })));
+const Coupons = lazy(() => import('./pages/admin/coupon/Coupons.jsx').then((m) => ({ default: m.Coupons })));
+const ReportsHub = lazy(() => import('./pages/admin/reports/ReportsHub.jsx').then((m) => ({ default: m.ReportsHub })));
 
+const AdminLoading = () => (
+  <div role="status" className="min-h-screen flex items-center justify-center text-sm text-stone-500">Loading…</div>
+);
 
 export default function App() {
   return (
@@ -45,7 +50,7 @@ export default function App() {
           </Route>
 
           {/* Administrative Registry */}
-          <Route path="/admin" element={<AdminLayout />}>
+          <Route path="/admin" element={<Suspense fallback={<AdminLoading />}><AdminLayout /></Suspense>}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<AdminDashboard />} />
             <Route path="products" element={<AdminProducts />} />

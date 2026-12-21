@@ -4,7 +4,9 @@ const prismaClientError = (err) => {
     // Slugs are made from a product's title or a category's name, so a slug
     // clash means that title or name is taken.
     const slugSource = err.meta?.modelName === "Category" ? "name" : "title";
-    const fields = [].concat(err.meta?.target ?? [])
+    // Prisma 7 names the fields inside driverAdapterError.
+    const target = err.meta?.target ?? err.meta?.driverAdapterError?.cause?.constraint?.fields ?? [];
+    const fields = [].concat(target)
       .map((field) => (field === "slug" ? slugSource : field))
       .join(", ");
     return { statusCode: 400, message: `${fields || "This value"} is already used. Please choose another.` };

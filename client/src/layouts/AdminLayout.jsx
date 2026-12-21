@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import * as dashboardService from '../services/admin/dashboardService.js';
 import { Link, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext.jsx';
@@ -239,7 +239,7 @@ export const AdminLayout = () => {
 
         {/* Content Outlet Box */}
         <main className="flex-grow p-4 sm:p-6 lg:p-8 overflow-y-auto bg-[#FDFCF8] dark:bg-stone-900 bg-stone-50/50">
-          <Outlet />
+          <Suspense fallback={<p role="status" className="text-sm text-stone-500">Loading…</p>}><Outlet /></Suspense>
         </main>
       </div>
 

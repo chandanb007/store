@@ -1,22 +1,69 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig(() => {
+// What the built store may load: its own files, the API (and its product
+// photos), Google Fonts and the home page photo. Anything else, such as an
+// injected script from another site, is blocked by the browser.
+const contentSecurityPolicy = (apiUrl: string) => {
+  const api = new URL(apiUrl || 'http://localhost:5000').origin;
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    `img-src 'self' data: blob: ${api} https://images.unsplash.com`,
+    `connect-src 'self' ${api}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+};
+
+// For `npm run preview`. A real host (nginx, Netlify...) should send the same
+// headers, plus Content-Security-Policy as a header with frame-ancestors 'none'.
+const securityHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+};
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        // Only in the built site: the development server needs inline scripts.
+        name: 'content-security-policy',
+        apply: 'build',
+        transformIndexHtml: (html) =>
+          html.replace(
+            '<meta charset="UTF-8" />',
+            `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(env.VITE_API_URL)}" />`,
+          ),
+      },
+    ],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
-      hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      // Only this computer can open the development server.
+      host: 'localhost',
+      headers: securityHeaders,
+    },
+    preview: {
+      host: 'localhost',
+      headers: securityHeaders,
+    },
+    build: {
+      // Source maps would publish the original code; leave them out.
+      sourcemap: false,
     },
   };
 });

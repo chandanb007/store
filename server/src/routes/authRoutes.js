@@ -4,7 +4,7 @@ const authController = require("../controllers/authController");
 const { auth } = require("../middleware/auth");
 const validate = require("../middleware/validate");
 const { rateLimit } = require("../middleware/security");
-const { registerSchema, loginSchema, updateMeSchema } = require("../validators/authValidator");
+const { registerSchema, loginSchema, updateMeSchema, changePasswordSchema } = require("../validators/authValidator");
 
 // Slow down password guessing: 10 failed tries per email and 30 per network
 // address every 15 minutes. Successful sign-ins don't count.
@@ -34,5 +34,14 @@ router.post("/", loginLimitByIp, validate(loginSchema), loginLimitByEmail, authC
 
 router.get("/me", auth, authController.me);
 router.patch("/me", auth, validate(updateMeSchema), authController.updateMe);
+// Wrong current passwords count toward the limit, so it can't be guessed.
+const passwordLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  key: (req) => `password:${req.user.userId}`,
+  skipSuccessful: true,
+  message: "Too many attempts. Please wait 15 minutes and try again.",
+});
+router.post("/password", auth, passwordLimit, validate(changePasswordSchema), authController.changePassword);
 
 module.exports = router;

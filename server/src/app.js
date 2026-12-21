@@ -21,7 +21,7 @@ const adminReviewRoutes = require("./routes/admin/reviewRoutes");
 const reportRoutes = require("./routes/admin/reportRoutes");
 const settingsRoutes = require("./routes/settingsRoutes");
 const trackingRoutes = require("./routes/trackingRoutes");
-const { securityHeaders, corsOptions } = require("./middleware/security");
+const { securityHeaders, corsOptions, rateLimit } = require("./middleware/security");
 const { servePhotoSize } = require("./helpers/photoSizes");
 const publicProductRoutes = require("./routes/public/productRoutes");
 
@@ -38,6 +38,25 @@ app.use(securityHeaders);
 app.use(cors(corsOptions));
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+
+// Every network address gets a fair share: requests per minute in total, and
+// fewer for changes (orders, reviews, uploads). Raise them with the settings
+// below if many shoppers share one address (an office, a mobile network).
+const visitorKey = (req) => `ip:${req.ip}`;
+const perMinute = (name, fallback) => Number(process.env[name]) || fallback;
+app.use("/api", rateLimit({
+  windowMs: 60 * 1000,
+  max: perMinute("RATE_LIMIT_PER_MINUTE", 300),
+  key: (req) => `api:${visitorKey(req)}`,
+  message: "Too many requests. Please wait a minute and try again.",
+}));
+const writeLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: perMinute("WRITE_LIMIT_PER_MINUTE", 60),
+  key: (req) => `write:${visitorKey(req)}`,
+  message: "Too many changes in a short time. Please wait a minute and try again.",
+});
+app.use("/api", (req, res, next) => (["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : writeLimit(req, res, next)));
 //Common routes
 app.use("/api/auth", authRoutes);
 

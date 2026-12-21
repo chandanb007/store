@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ChangePassword } from "../components/ChangePassword.jsx";
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext.jsx';
 import { AddressBook } from '../components/AddressBook.jsx';
@@ -445,6 +446,8 @@ export const UserAccount = () => {
               </form>
             </div>
           )}
+
+          {activeTab === "profile" && <div className="mt-6"><ChangePassword /></div>}
 
           {/* B. ADDRESS BOOK */}
           {activeTab === "addresses" && <AddressBook />}

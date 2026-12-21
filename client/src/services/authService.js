@@ -17,6 +17,9 @@ export const updateMe = (changes) => {
   return api.patch("/auth/me", changes);
 };
 
+export const changePassword = (currentPassword, newPassword) =>
+  api.post("/auth/password", { currentPassword, newPassword });
+
 export const logout = () => {
   localStorage.removeItem("token");
 };
