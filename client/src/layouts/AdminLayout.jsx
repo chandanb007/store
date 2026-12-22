@@ -15,6 +15,8 @@ import {
   Tag,
   Star,
   TicketPercent,
+  BellRing,
+  Megaphone,
   Sun,
   Moon
 } from 'lucide-react';
@@ -55,6 +57,8 @@ export const AdminLayout = () => {
     { to: '/admin/customers', label: 'Customer Logs', icon: Users },
     { to: '/admin/reviews', label: 'Product Reviews', icon: Star },
     { to: '/admin/coupons', label: 'Coupons', icon: TicketPercent },
+    { to: '/admin/notifications', label: 'Notifications', icon: BellRing },
+    { to: '/admin/campaigns', label: 'Bulk Messages', icon: Megaphone },
     { to: '/admin/reports', label: 'Reports Hub', icon: BarChart3 },
     { to: '/admin/theme', label: 'Theme & Styling', icon: Palette }
   ];
@@ -94,7 +98,7 @@ export const AdminLayout = () => {
         <nav className="flex-1 mt-4 px-4 space-y-1 bg-transparent text-xs font-bold uppercase tracking-wider">
           {sidebarLinks.map((link) => {
             const Icon = link.icon;
-            const isActive = location.pathname === link.to;
+            const isActive = location.pathname.startsWith(link.to);
 
             return (
               <Link
@@ -165,7 +169,7 @@ export const AdminLayout = () => {
             <nav className="flex-1 p-4 space-y-1 text-xs font-bold uppercase tracking-wider">
               {sidebarLinks.map((link) => {
                 const Icon = link.icon;
-                const isActive = location.pathname === link.to;
+                const isActive = location.pathname.startsWith(link.to);
 
                 return (
                   <Link
@@ -238,7 +242,7 @@ export const AdminLayout = () => {
         </header>
 
         {/* Content Outlet Box */}
-        <main className="flex-grow p-4 sm:p-6 lg:p-8 overflow-y-auto bg-[#FDFCF8] dark:bg-stone-900 bg-stone-50/50">
+        <main className="flex-grow p-4 sm:p-6 lg:p-8 overflow-y-auto has-[[data-save-bar]]:overflow-visible bg-[#FDFCF8] dark:bg-stone-900 bg-stone-50/50">
           <Suspense fallback={<p role="status" className="text-sm text-stone-500">Loading…</p>}><Outlet /></Suspense>
         </main>
       </div>

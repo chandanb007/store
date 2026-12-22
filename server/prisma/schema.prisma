@@ -17,43 +17,46 @@ enum UserRole {
 }
 
 model User {
-  id                Int                @id @default(autoincrement())
-  firstName         String
-  lastName          String?
-  email             String             @unique
-  mobile            String?            @unique
-  password          String
-  role              UserRole           @default(CUSTOMER)
-  isEnabled         Boolean            @default(true)
-  addresses         Address[]
-  orders            Order[]
-  carts             Cart[]
-  wishList          WishList?
-  reviews           Review[]
-  couponAssignments CouponAssignment[]
-  couponUsages      CouponUsage[]
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  id                 Int                 @id @default(autoincrement())
+  firstName          String
+  lastName           String?
+  email              String              @unique
+  mobile             String?             @unique
+  password           String
+  role               UserRole            @default(CUSTOMER)
+  isEnabled          Boolean             @default(true)
+  addresses          Address[]
+  orders             Order[]
+  carts              Cart[]
+  wishList           WishList?
+  reviews            Review[]
+  couponAssignments  CouponAssignment[]
+  couponUsages       CouponUsage[]
+  campaignRecipients CampaignRecipient[]
+  marketingOptOuts   MarketingOptOut[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 }
+
 enum MediaType {
   IMAGE
   VIDEO
 }
 
 model Media {
-  id          Int       @id @default(autoincrement())
-  type        MediaType @default(IMAGE)
+  id   Int       @id @default(autoincrement())
+  type MediaType @default(IMAGE)
 
-  fileName    String
-  storageKey  String
-  url         String
+  fileName   String
+  storageKey String
+  url        String
 
-  mimeType    String?
-  fileSize    Int?
-  altText     String?
+  mimeType String?
+  fileSize Int?
+  altText  String?
 
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   productMedia ProductMedia[]
 }
@@ -86,6 +89,7 @@ model Product {
   variants              ProductVariant[]
   reviews               Review[]
   deletedAt             DateTime?
+
   @@index([categoryId])
   @@index([slug])
 }
@@ -96,21 +100,21 @@ enum MediaOwner {
 }
 
 model ProductMedia {
-  id         Int @id @default(autoincrement())
+  id Int @id @default(autoincrement())
 
-  productId  Int
-  variantId  Int?
-  mediaId    Int
+  productId Int
+  variantId Int?
+  mediaId   Int
 
-  isPrimary  Boolean @default(false)
-  sortOrder  Int     @default(0)
-  owner      MediaOwner @default(PRODUCT)
-  product    Product         @relation(fields: [productId], references: [id])
-  variant    ProductVariant? @relation(fields: [variantId], references: [id])
-  media      Media           @relation(fields: [mediaId], references: [id])
+  isPrimary Boolean         @default(false)
+  sortOrder Int             @default(0)
+  owner     MediaOwner      @default(PRODUCT)
+  product   Product         @relation(fields: [productId], references: [id])
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+  media     Media           @relation(fields: [mediaId], references: [id])
 
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([productId])
   @@index([variantId])
@@ -235,7 +239,6 @@ model InventoryTransaction {
   @@index([orderId])
 }
 
-
 model ProductVariant {
   id              Int                   @id @default(autoincrement())
   productId       Int
@@ -260,14 +263,14 @@ model ProductVariant {
 }
 
 model VariantType {
-  id   Int @id @default(autoincrement())
+  id   Int    @id @default(autoincrement())
   name String @unique
 
   values VariantValue[]
 }
 
 model VariantValue {
-  id            Int @id @default(autoincrement())
+  id Int @id @default(autoincrement())
 
   variantTypeId Int
   variantType   VariantType @relation(fields: [variantTypeId], references: [id])
@@ -278,13 +281,13 @@ model VariantValue {
 }
 
 model ProductVariantValue {
-  id        Int @id @default(autoincrement())
+  id Int @id @default(autoincrement())
 
   variantId Int
   valueId   Int
 
-  variant   ProductVariant @relation(fields: [variantId], references: [id])
-  value     VariantValue   @relation(fields: [valueId], references: [id])
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+  value   VariantValue   @relation(fields: [valueId], references: [id])
 
   @@index([variantId])
 }
@@ -383,6 +386,7 @@ model CouponUsage {
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   order    Order    @relation(fields: [orderId], references: [id])
   usedAt   DateTime @default(now())
+
   @@index([couponId])
   @@index([userId])
 }
@@ -444,4 +448,81 @@ model Review {
   @@unique([productId, userId])
   @@index([productId, isHidden])
   @@index([userId])
+}
+
+// ---------- bulk email and SMS ----------
+
+enum CampaignChannel {
+  EMAIL
+  SMS
+}
+
+enum CampaignStatus {
+  DRAFT
+  SENDING
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+// One bulk message. The audience is a rule while it's a draft; pressing Send
+// turns it into a fixed list of recipients.
+model Campaign {
+  id          Int                 @id @default(autoincrement())
+  name        String
+  channel     CampaignChannel
+  status      CampaignStatus      @default(DRAFT)
+  audience    String // JSON, e.g. {"type":"lapsed","days":90}
+  subject     String?
+  heading     String?
+  message     String
+  button      String?
+  buttonUrl   String?
+  templateId  String? // the approved SMS template
+  total       Int                 @default(0)
+  pauseReason String?
+  createdBy   String?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  recipients  CampaignRecipient[]
+
+  @@index([status, channel])
+}
+
+enum RecipientStatus {
+  QUEUED
+  SENDING
+  SENT
+  SAVED // written to the outbox, not sent
+  FAILED
+  UNSURE // the provider didn't confirm: never sent again automatically
+  SKIPPED
+}
+
+model CampaignRecipient {
+  id         Int             @id @default(autoincrement())
+  campaignId Int
+  userId     Int
+  to         String
+  status     RecipientStatus @default(QUEUED)
+  detail     String?
+  updatedAt  DateTime        @updatedAt
+  campaign   Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id])
+
+  @@unique([campaignId, userId])
+  @@index([campaignId, status])
+}
+
+// Customers who don't want offers. Order updates are still sent.
+model MarketingOptOut {
+  id        Int             @id @default(autoincrement())
+  userId    Int
+  channel   CampaignChannel
+  createdAt DateTime        @default(now())
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channel])
 }

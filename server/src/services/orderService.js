@@ -8,6 +8,7 @@ const { pageNumber, pageSizeNumber, filterNumber } = require("../helpers/queryNu
 
 
 const AppError = require("../utils/appError.js");
+const notify = require("./notifications/notificationService.js");
 
 // Orders are created by checkoutService.placeOrder.
 // A user's own orders, newest first, with a picture and options per item.
@@ -592,15 +593,18 @@ const updateOrder = async (orderId, payload = {}) => {
       status: nextStatus,
       remarks: [remark, notes.join("; ")].filter(Boolean).join(" | ") || null,
     });
-    return order.id;
-  }).then((id) => getOrderById(id));
+    return { id: order.id, statusChanged: nextStatus !== order.status, status: nextStatus };
+  }).then(({ id, statusChanged, status }) => {
+    if (statusChanged) notify.statusChanged(id, status);
+    return getOrderById(id);
+  });
 };
 
 // Kept for the PATCH /:id/status route.
 const updateStatus = (orderId, status, remark) =>
   updateOrder(orderId, { status, remark });
 const cancelOrder = async (id, userId, remark) => {
-  return prisma.$transaction(async (tx) => {
+  const cancelled = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findFirst({
       where: { id: Number(id), userId: Number(userId) },
       include: { items: true },
@@ -630,6 +634,8 @@ const cancelOrder = async (id, userId, remark) => {
     });
     return tx.order.findUnique({ where: { id: order.id } });
   });
+  notify.statusChanged(cancelled.id, "CANCELLED", { cancelledByCustomer: true });
+  return cancelled;
 };
 
 module.exports = {

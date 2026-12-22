@@ -19,6 +19,9 @@ const customerRoutes = require("./routes/admin/customerRoutes");
 const reviewRoutes = require("./routes/reviewRoutes");
 const adminReviewRoutes = require("./routes/admin/reviewRoutes");
 const reportRoutes = require("./routes/admin/reportRoutes");
+const notificationRoutes = require("./routes/admin/notificationRoutes");
+const campaignRoutes = require("./routes/admin/campaignRoutes");
+const marketingRoutes = require("./routes/marketingRoutes");
 const settingsRoutes = require("./routes/settingsRoutes");
 const trackingRoutes = require("./routes/trackingRoutes");
 const { securityHeaders, corsOptions, rateLimit } = require("./middleware/security");
@@ -90,6 +93,9 @@ app.use("/api/admin/reviews", adminReviewRoutes);
 app.use("/api/reviews", reviewRoutes);
 
 app.use("/api/admin/reports", reportRoutes);
+app.use("/api/admin/notifications", notificationRoutes);
+app.use("/api/admin/campaigns", campaignRoutes);
+app.use("/api/marketing", marketingRoutes);
 
 app.use("/api/settings", settingsRoutes);
 

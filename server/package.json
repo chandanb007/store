@@ -24,6 +24,7 @@
     "joi": "^18.2.3",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.2.0",
+    "nodemailer": "^10.6.10",
     "prisma": "^7.10.1",
     "puppeteer": "^25.3.0",
     "qrcode": "^1.5.4",

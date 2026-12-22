@@ -6,13 +6,15 @@ const { hasInventoryHistory } = require("../helpers/inventoryHelper.js");
 const { hasOrderHistory } = require("../helpers/orderHelper.js");
 const AppError = require("../utils/appError.js");
 const { slugify } = require("../helpers/slug.js");
-const { pageNumber, pageSizeNumber, filterNumber } = require("../helpers/queryNumbers.js");
+const { MAX_INT, pageNumber, pageSizeNumber, filterNumber } = require("../helpers/queryNumbers.js");
 const { productSchema } = require("../validators/productValidator.js");
 const { getRatings } = require("./reviewService.js");
 const {
   productStockSummary,
   productPriceSummary,
 } = require("../helpers/productVariantHelper.js");
+
+const LOW_STOCK = 5; // the same level as on the Stats overview
 
 // `only` narrows the list further, e.g. to one product.
 const getProducts = async (data,isAdmin,only = {}) => {
@@ -26,7 +28,8 @@ const getProducts = async (data,isAdmin,only = {}) => {
     : { category: { deletedAt: null, isEnabled: true } };
 
   if (isAdmin) {
-    // Status filter (admins also see disabled and deleted products)
+    // Deleted products are listed only when asked for.
+    where.deletedAt = data?.status === "deleted" ? { not: null } : null;
     if (data?.status === "inactive") {
       where.isEnabled = false;
     } else if (data?.status === "active") {
@@ -55,6 +58,7 @@ const getProducts = async (data,isAdmin,only = {}) => {
           contains: search,
         },
       },
+      ...(isAdmin ? [{ variants: { some: { deletedAt: null, sku: { contains: search } } } }] : []),
     ];
   }
 
@@ -64,31 +68,25 @@ const getProducts = async (data,isAdmin,only = {}) => {
     where.categoryId = categoryId;
   }
 
-  // Variant price filter
   // Deleted variants are kept only for order history: never list them.
   // Shoppers only see options that are switched on.
   const whereVariant = { deletedAt: null, ...(isAdmin ? {} : { isEnabled: true }) };
 
+  // Price and stock pick the products. A product that matches is always listed
+  // with all of its options.
+  const someVariant = {};
   const minPrice = filterNumber(data?.minPrice);
   const maxPrice = filterNumber(data?.maxPrice);
   if (minPrice !== null || maxPrice !== null) {
-    whereVariant.price = {
+    someVariant.price = {
       ...(minPrice !== null && { gte: minPrice }),
       ...(maxPrice !== null && { lte: maxPrice }),
     };
   }
-
-  /*
-   * Important:
-   * Filter PRODUCTS by their variants as well.
-   *
-   * Without this, filtering variants inside `include`
-   * does not remove products that have no matching variants.
-   */
-  if (whereVariant.price) {
-    where.variants = {
-      some: whereVariant,
-    };
+  if (isAdmin && data?.stock === "low") someVariant.qty = { gt: 0, lte: LOW_STOCK };
+  if (isAdmin && data?.stock === "out") someVariant.qty = { lte: 0 };
+  if (Object.keys(someVariant).length > 0) {
+    where.variants = { some: { ...whereVariant, ...someVariant } };
   }
 
   // Sorting
@@ -146,6 +144,7 @@ const getProducts = async (data,isAdmin,only = {}) => {
         where: {
           owner: "PRODUCT",
         },
+        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
         select: {
           id: true,
           productId :true,
@@ -437,6 +436,27 @@ const requireCategory = async (tx, categoryId) => {
   }
 };
 
+// Titles are unique. A deleted product keeps its title, so say where it is.
+const requireFreeTitle = async (tx, title, exceptId = 0) => {
+  const taken = await tx.product.findFirst({ where: { title, id: { not: exceptId } }, select: { deletedAt: true } });
+  if (!taken) return;
+  throw new AppError(
+    taken.deletedAt
+      ? `A deleted product is called "${title}". Restore it from the Deleted list, or choose another name.`
+      : `You already have a product called "${title}". Choose another name.`,
+    400,
+  );
+};
+
+// "Tea-set" and "Tea set" would share a web address: the second gets a number.
+const freeSlug = async (tx, slug, exceptId = 0) => {
+  for (let n = 1; ; n += 1) {
+    const candidate = n === 1 ? slug : `${slug}-${n}`;
+    const taken = await tx.product.findFirst({ where: { slug: candidate, id: { not: exceptId } }, select: { id: true } });
+    if (!taken) return candidate;
+  }
+};
+
 // The variants arrive as a JSON list.
 const parseVariants = (value) => {
   let variants;
@@ -458,11 +478,13 @@ const createProduct = async (data, files) => {
     throw new AppError("Add at least one variant.", 400);
   }
   // Check every variant before creating anything.
-  const variantData = parsedVariants.map(toVariantData);
+  const variantData = toVariantList(parsedVariants);
 
   return prisma.$transaction(
     async (tx) => {
       await requireCategory(tx, productData.categoryId);
+      await requireFreeTitle(tx, productData.title);
+      productData.slug = await freeSlug(tx, productData.slug);
       const product = await tx.product.create({
         data: productData,
       });
@@ -520,6 +542,7 @@ const createProduct = async (data, files) => {
           images,
           tx,
           variantData[index],
+          product.title,
         );
       }
 
@@ -551,27 +574,64 @@ const createProduct = async (data, files) => {
     }
   );
 };
-const getProductById = async (data) => {
-  return prisma.product.findFirstOrThrow({
-    where: {
-      id: Number(data),
-    },
-    include: {
-      variants: {
-        include: {
-          variantValues: {
-            include: {
-              value: {
-                include: {
-                  variantType: true,
-                },
-              },
-            },
-          },
-        },
-      },
-    },
+// One product with everything the edit form needs, deleted or not.
+const getProductById = async (id) => {
+  const { products } = await getProducts({}, true, { id: Number(id), deletedAt: undefined });
+  if (!products.length) throw new AppError("Product not found.", 404);
+  return products[0];
+};
+
+// The option names and values in use, to suggest while typing.
+const getOptionNames = async () => {
+  const types = await prisma.variantType.findMany({ include: { values: { select: { value: true } } }, orderBy: { id: "asc" } });
+  return types.map((type) => ({ name: type.name, values: [...new Set(type.values.map((v) => v.value))] }));
+};
+
+// Price, stock and visibility, changed straight from the list.
+const quickUpdate = async (id, body) => {
+  const productId = Number(id);
+  const variants = parseVariants(body?.variants);
+  const { isEnabled } = body ?? {};
+  if (isEnabled !== undefined && typeof isEnabled !== "boolean") {
+    throw new AppError("Status must be active or inactive.", 400);
+  }
+  await prisma.$transaction(async (tx) => {
+    const product = await tx.product.findUnique({
+      where: { id: productId },
+      include: { variants: { where: { deletedAt: null } } },
+    });
+    if (!product) throw new AppError("Product not found.", 404);
+    if (product.deletedAt) throw new AppError("Restore this product before changing it.", 400);
+    if (isEnabled !== undefined) {
+      await tx.product.update({ where: { id: productId }, data: { isEnabled } });
+    }
+    for (const change of variants) {
+      const variant = product.variants.find((v) => v.id === Number(change.id));
+      if (!variant) throw new AppError("One of these options no longer exists. Reload the page.", 400);
+      const { price, discountedPrice, qty } = toVariantData({ ...change, sku: variant.sku });
+      await tx.productVariant.update({ where: { id: variant.id }, data: { price, discountedPrice } });
+      await changeStock(tx, variant, qty, change.qtyWas);
+    }
   });
+  return getProductById(productId);
+};
+
+const BULK_ACTIONS = {
+  show: { where: { deletedAt: null }, data: { isEnabled: true } },
+  hide: { where: { deletedAt: null }, data: { isEnabled: false } },
+  delete: { where: { deletedAt: null }, data: { isEnabled: false, deletedAt: () => new Date() } },
+};
+// Shows, hides or deletes several products at once.
+const bulkUpdate = async (body) => {
+  const ids = Array.isArray(body?.ids) ? [...new Set(body.ids)] : [];
+  const action = Object.hasOwn(BULK_ACTIONS, body?.action ?? "") ? BULK_ACTIONS[body.action] : null;
+  if (!action) throw new AppError("Choose what to do with the products.", 400);
+  if (ids.length === 0 || ids.length > 100 || ids.some((id) => !Number.isInteger(id) || id < 1 || id > MAX_INT)) {
+    throw new AppError("Choose between 1 and 100 products.", 400);
+  }
+  const data = { ...action.data, ...(action.data.deletedAt && { deletedAt: action.data.deletedAt() }) };
+  const { count } = await prisma.product.updateMany({ where: { id: { in: ids }, ...action.where }, data });
+  return { count };
 };
 // Delete is a soft delete: the product is hidden but kept for order history.
 const deleteProduct = async (id, data) => {
@@ -603,11 +663,12 @@ function parseIdList(value) {
 
 const MAX_PRICE = 10000000; // ₹1 crore
 const MAX_QTY = 1000000;
+const MAX_VARIANTS = 100;
 
 // Checks one variant from the form and returns the fields to save.
 // Prices are whole rupees (the columns are Int). An empty discounted price
 // is stored as null: storing 0 would make the item free in the cart.
-const toVariantData = (variant) => {
+const toVariantData = (variant, index = 0) => {
   const sku = String(variant.sku ?? "").trim();
   const price = Number(variant.price);
   const qty = Number(variant.qty);
@@ -618,20 +679,26 @@ const toVariantData = (variant) => {
     String(rawDiscount).trim() !== "";
   const discountedPrice = hasDiscount ? Number(rawDiscount) : null;
 
-  if (!sku) {
-    throw new AppError("Every variant needs a SKU.", 400);
+  if (variant.attributes !== undefined && !Array.isArray(variant.attributes)) {
+    throw new AppError("The product's options couldn't be read. Please try again.", 400);
+  }
+  // What the admin knows this option by, for messages.
+  const name = (variant.attributes ?? []).map((a) => String(a?.variantValue ?? "").trim()).filter(Boolean).join(" / ")
+    || sku || (index ? `option ${index + 1}` : "the product");
+  if (sku.length > 100) {
+    throw new AppError(`The SKU of ${name} can have up to 100 characters.`, 400);
   }
   if (!Number.isInteger(price) || price <= 0) {
-    throw new AppError(`Price for ${sku} must be a whole number above 0.`, 400);
+    throw new AppError(`Price for ${name} must be a whole number above 0.`, 400);
   }
   if (price > MAX_PRICE) {
-    throw new AppError(`Price for ${sku} can be up to ₹${MAX_PRICE.toLocaleString("en-IN")}.`, 400);
+    throw new AppError(`Price for ${name} can be up to ₹${MAX_PRICE.toLocaleString("en-IN")}.`, 400);
   }
   if (qty > MAX_QTY) {
-    throw new AppError(`Quantity for ${sku} can be up to ${MAX_QTY.toLocaleString("en-IN")}.`, 400);
+    throw new AppError(`Quantity for ${name} can be up to ${MAX_QTY.toLocaleString("en-IN")}.`, 400);
   }
   if (!Number.isInteger(qty) || qty < 0) {
-    throw new AppError(`Quantity for ${sku} must be a whole number, 0 or more.`, 400);
+    throw new AppError(`Quantity for ${name} must be a whole number, 0 or more.`, 400);
   }
   if (
     discountedPrice !== null &&
@@ -640,12 +707,9 @@ const toVariantData = (variant) => {
       discountedPrice > price)
   ) {
     throw new AppError(
-      `Discounted price for ${sku} must be a whole number from 1 up to the price.`,
+      `Discounted price for ${name} must be a whole number from 1 up to the price.`,
       400,
     );
-  }
-  if (variant.attributes !== undefined && !Array.isArray(variant.attributes)) {
-    throw new AppError(`The attributes of ${sku} couldn't be read. Please try again.`, 400);
   }
   // One value per type: shoppers couldn't choose between two colours.
   const types = new Set();
@@ -653,7 +717,7 @@ const toVariantData = (variant) => {
     const type = readAttribute(attribute)?.type.toLowerCase();
     if (!type) continue;
     if (types.has(type)) {
-      throw new AppError(`${sku} has "${type}" twice. Add another variant for the second value.`, 400);
+      throw new AppError(`${name} has "${type}" twice.`, 400);
     }
     types.add(type);
   }
@@ -665,6 +729,68 @@ const toVariantData = (variant) => {
     material: String(variant.material ?? "").trim() || null,
     style: String(variant.style ?? "").trim() || null,
   };
+};
+
+// Checks the whole list: each option, then that no SKU or combination repeats.
+const toVariantList = (variants) => {
+  if (variants.length > MAX_VARIANTS) {
+    throw new AppError(`A product can have up to ${MAX_VARIANTS} options.`, 400);
+  }
+  const list = variants.map(toVariantData);
+  const skus = new Set();
+  const combinations = new Set();
+  for (const [index, { sku }] of list.entries()) {
+    if (sku && skus.has(sku.toLowerCase())) throw new AppError(`SKU ${sku} is used twice.`, 400);
+    if (sku) skus.add(sku.toLowerCase());
+    const values = (variants[index].attributes ?? []).map(readAttribute).filter(Boolean);
+    const combination = JSON.stringify(values.map((v) => `${v.type}:${v.value}`.toLowerCase()).sort());
+    if (combinations.has(combination)) {
+      throw new AppError(
+        values.length ? `${values.map((v) => v.value).join(" / ")} is listed twice.` : "Give each option its own size, colour or other value.",
+        400,
+      );
+    }
+    combinations.add(combination);
+  }
+  return list;
+};
+
+// Makes sure a typed SKU is free. One left behind by a removed option is
+// released: past orders keep their own copy of the SKU.
+const claimSku = async (tx, sku, ownId = 0) => {
+  const holder = await tx.productVariant.findUnique({
+    where: { sku },
+    select: { id: true, deletedAt: true, product: { select: { title: true } } },
+  });
+  if (!holder || holder.id === ownId) return;
+  if (!holder.deletedAt) {
+    throw new AppError(`SKU ${sku} is already used by "${holder.product.title}".`, 400);
+  }
+  await tx.productVariant.update({ where: { id: holder.id }, data: { sku: `${sku}~removed-${holder.id}` } });
+};
+
+// "Cotton Shirt", Red, M -> COTTON-SHIRT-RED-M
+const makeSku = async (tx, title, attributes) => {
+  const part = (text, length) => slugify(text).normalize("NFD").replace(/[^a-z0-9-]/g, "").slice(0, length).replace(/^-+|-+$/g, "").toUpperCase();
+  const values = (attributes ?? []).map((a) => part(String(a?.variantValue ?? ""), 10));
+  const base = [part(title, 16) || "ITEM", ...values].filter(Boolean).join("-");
+  for (let n = 1; ; n += 1) {
+    const sku = n === 1 ? base : `${base}-${n}`;
+    if (!(await tx.productVariant.findUnique({ where: { sku }, select: { id: true } }))) return sku;
+  }
+};
+
+// Sets the stock to what the admin typed. `qtyWas` is the number the form was
+// showing: anything sold since then is still taken off.
+const changeStock = async (tx, variant, qty, qtyWas) => {
+  const shown = Number.isInteger(qtyWas) ? qtyWas : variant.qty;
+  if (qty === shown) return;
+  const change = Math.max(variant.qty + qty - shown, 0) - variant.qty;
+  if (change === 0) return;
+  await tx.productVariant.update({ where: { id: variant.id }, data: { qty: { increment: change } } });
+  await tx.inventoryTransaction.create({
+    data: { productId: variant.productId, variantId: variant.id, qty: change, type: "ADJUSTMENT", notes: "Stock changed by an admin" },
+  });
 };
 
 // Unlinks ProductMedia rows and deletes the Media rows nothing else uses.
@@ -744,7 +870,7 @@ const updateProduct = async (id, body, files) => {
   const productData = toProductData(body);
   const variants = parseVariants(body.variants);
   // Check every variant before changing anything.
-  const variantData = variants.map(toVariantData);
+  const variantData = toVariantList(variants);
 
   const filesToDelete = [];
 
@@ -752,7 +878,7 @@ const updateProduct = async (id, body, files) => {
     async (tx) => {
       const existing = await tx.product.findUnique({
         where: { id: productId },
-        include: { variants: { select: { id: true } } },
+        include: { variants: { select: { id: true, productId: true, qty: true } } },
       });
       if (!existing) {
         throw new AppError("Product not found.", 404);
@@ -761,6 +887,9 @@ const updateProduct = async (id, body, files) => {
       // Keep the product's web address unless its name really changed.
       if (existing.title === productData.title) {
         delete productData.slug;
+      } else {
+        await requireFreeTitle(tx, productData.title, productId);
+        productData.slug = await freeSlug(tx, productData.slug, productId);
       }
 
       // 1. Update product
@@ -778,24 +907,10 @@ const updateProduct = async (id, body, files) => {
         filesToDelete.push(...(await removeProductMedia(tx, records)));
       }
 
-      // 3. Delete selected attributes, only from this product's variants
-      const deletedAttributeIds = parseIdList(body.deletedVariantAttributes);
-      if (deletedAttributeIds.length > 0) {
-        const attributes = await tx.productVariantValue.findMany({
-          where: { id: { in: deletedAttributeIds }, variant: { productId } },
-        });
-        await tx.productVariantValue.deleteMany({
-          where: { id: { in: attributes.map((a) => a.id) } },
-        });
-        await removeUnusedVariantValues(
-          tx,
-          attributes.map((a) => a.valueId),
-        );
-      }
-
-      // 4. Upload new product images
+      // 3. Upload new product images
       const primaryImages =
         files?.filter((file) => file.fieldname === "primaryImages") || [];
+      const newImageIds = [];
       if (primaryImages.length > 0) {
         const maxSortOrder = await tx.productMedia.aggregate({
           where: { productId, owner: "PRODUCT" },
@@ -804,17 +919,18 @@ const updateProduct = async (id, body, files) => {
         let sortOrder = (maxSortOrder._max.sortOrder ?? -1) + 1;
         for (const file of primaryImages) {
           const media = await mediaService.saveMedia(tx, mediaDataFromFile(file));
-          await productMediaService.saveProductMedia(tx, {
+          const saved = await productMediaService.saveProductMedia(tx, {
             productId,
             mediaId: media.id,
             owner: "PRODUCT",
             isPrimary: false,
             sortOrder: sortOrder++,
           });
+          newImageIds.push(saved.id);
         }
       }
 
-      // 5. Delete selected variants
+      // 4. Delete selected variants
       const deletedVariantIds = parseIdList(body.deletedVariantIds);
       if (deletedVariantIds.length > 0) {
         const deletingVariants = await tx.productVariant.findMany({
@@ -857,7 +973,7 @@ const updateProduct = async (id, body, files) => {
         }
       }
 
-      // 6. Update existing variants and add new ones. Variant images arrive
+      // 5. Update existing variants and add new ones. Variant images arrive
       // as variantImages_<index>, where index is the variant's position.
       const variantImages = {};
       files?.forEach((file) => {
@@ -866,36 +982,39 @@ const updateProduct = async (id, body, files) => {
           (variantImages[index] ??= []).push(file);
         }
       });
-      const ownVariantIds = new Set(existing.variants.map((v) => v.id));
+      const ownVariants = new Map(existing.variants.map((v) => [v.id, v]));
 
       for (const [index, variant] of variants.entries()) {
         const images = variantImages[index] ?? [];
         if (variant.id === undefined || variant.id === null) {
-          await createProductVariant(productId, variant, images, tx, variantData[index]);
+          await createProductVariant(productId, variant, images, tx, variantData[index], productData.title);
           continue;
         }
         const variantId = Number(variant.id);
-        if (!ownVariantIds.has(variantId)) {
+        const current = ownVariants.get(variantId);
+        if (!current) {
           throw new AppError(`Variant ${variantId} does not belong to this product.`, 400);
         }
+        const { sku, qty, ...fields } = variantData[index];
+        if (sku) await claimSku(tx, sku, variantId);
         await tx.productVariant.update({
           where: { id: variantId },
-          data: variantData[index],
+          data: { ...fields, ...(sku && { sku }) }, // left empty: keeps the SKU it has
         });
+        await changeStock(tx, current, qty, variant.qtyWas);
         if (images.length > 0) {
           await uploadVariantImages(images, productId, variantId, tx);
         }
-        for (const attribute of variant.attributes ?? []) {
-          if (attribute.id) {
-            await updateAttribute(tx, attribute.id, variantId, attribute);
-          } else {
-            await createAttribute(attribute, variantId, tx);
-          }
-        }
+        if (variant.attributes) await setAttributes(tx, variantId, variant.attributes);
+      }
+      if ((await tx.productVariant.count({ where: { productId, deletedAt: null } })) === 0) {
+        throw new AppError("A product needs at least one option.", 400);
       }
 
-      // 7. Exactly one primary image, preferring the admin's choice
-      await ensurePrimaryImage(tx, productId, body.primaryMediaId);
+      // 6. Exactly one primary image, preferring the admin's choice
+      // ("new:0" is the first of the photos uploaded with this save).
+      const picked = /^new:(\d+)$/.exec(body.primaryMediaId ?? "");
+      await ensurePrimaryImage(tx, productId, picked ? newImageIds[picked[1]] : body.primaryMediaId);
 
       return product;
     },
@@ -930,16 +1049,55 @@ const mediaDataFromFile = (file) => ({
   fileSize: file.size,
   altText: file.originalname,
 });
-const createProductVariant = async (productId, variant, images = [], tx, data = toVariantData(variant)) => {
+/*
+ * Adds photos to several products at once, for the bulk import. Each file's
+ * field name is "photos_<product id>". A photo the product already has, by its
+ * file name, is left out, so importing the same files again adds nothing.
+ */
+const addPhotos = async (files = []) => {
+  const byProduct = new Map();
+  for (const file of files) {
+    const id = /^photos_([1-9]\d{0,8})$/.exec(file.fieldname)?.[1];
+    if (!id) throw new AppError("The photos couldn't be matched to products. Please try again.", 400);
+    if (!byProduct.has(Number(id))) byProduct.set(Number(id), []);
+    byProduct.get(Number(id)).push(file);
+  }
+  if (byProduct.size === 0) throw new AppError("Choose at least one photo.", 400);
+  const skipped = [];
+  await prisma.$transaction(async (tx) => {
+    for (const [productId, photos] of byProduct) {
+      const product = await tx.product.findUnique({
+        where: { id: productId },
+        select: { productMedia: { where: { owner: "PRODUCT" }, select: { sortOrder: true, media: { select: { altText: true } } } } },
+      });
+      if (!product) throw new AppError("One of these products no longer exists.", 404);
+      const names = new Set(product.productMedia.map((pm) => pm.media.altText));
+      let sortOrder = Math.max(-1, ...product.productMedia.map((pm) => pm.sortOrder)) + 1;
+      for (const file of photos) {
+        if (names.has(file.originalname)) {
+          skipped.push(file.path);
+          continue;
+        }
+        names.add(file.originalname);
+        const media = await mediaService.saveMedia(tx, mediaDataFromFile(file));
+        await productMediaService.saveProductMedia(tx, { productId, mediaId: media.id, owner: "PRODUCT", isPrimary: false, sortOrder: sortOrder++ });
+      }
+      await ensurePrimaryImage(tx, productId);
+    }
+  }, { maxWait: 10000, timeout: 40000 });
+  for (const filePath of skipped) await mediaService.deleteMediaFile(filePath);
+  return { added: files.length - skipped.length };
+};
+const createProductVariant = async (productId, variant, images = [], tx, data, title) => {
+  if (data.sku) await claimSku(tx, data.sku);
+  const sku = data.sku || (await makeSku(tx, title, variant.attributes));
   const newVariant = await tx.productVariant.create({
-    data: { productId, ...data },
+    data: { productId, ...data, sku },
   });
   if (images.length > 0) {
     await uploadVariantImages(images, productId, newVariant.id, tx);
   }
-  for (const attribute of variant.attributes ?? []) {
-    await createAttribute(attribute, newVariant.id, tx);
-  }
+  await setAttributes(tx, newVariant.id, variant.attributes ?? []);
 };
 const uploadVariantImages = async (images, productId, variantId, tx) => {
   for (const file of images) {
@@ -964,54 +1122,36 @@ const readAttribute = (attribute) => {
   }
   return { type, value };
 };
+// Reuses a name that differs only in capitals, so "red" and "Red" don't
+// become two colours.
+const sameName = (list, field, name) =>
+  list.find((item) => item[field] === name) ?? list.find((item) => item[field].toLowerCase() === name.toLowerCase());
 const findOrCreateVariantValue = async (tx, typeName, valueName) => {
   const variantType =
-    (await tx.variantType.findUnique({ where: { name: typeName } })) ??
+    sameName(await tx.variantType.findMany(), "name", typeName) ??
     (await tx.variantType.create({ data: { name: typeName } }));
   const variantValue =
-    (await tx.variantValue.findFirst({
-      where: { variantTypeId: variantType.id, value: valueName },
-    })) ??
+    sameName(await tx.variantValue.findMany({ where: { variantTypeId: variantType.id } }), "value", valueName) ??
     (await tx.variantValue.create({
       data: { variantTypeId: variantType.id, value: valueName },
     }));
   return variantValue.id;
 };
-const createAttribute = async (attribute, variantId, tx) => {
-  const parsed = readAttribute(attribute);
-  if (!parsed) return;
-  const valueId = await findOrCreateVariantValue(tx, parsed.type, parsed.value);
-  await tx.productVariantValue.create({
-    data: { variantId, valueId },
-  });
-};
-// Values are shared between products, so editing never renames the shared
-// value: it points this variant at the matching value instead, creating it
-// if needed, and drops the old value if nothing else uses it.
-const updateAttribute = async (tx, attributeId, variantId, newAttribute) => {
-  const current = await tx.productVariantValue.findFirst({
-    where: { id: Number(attributeId), variantId },
-    include: { value: { include: { variantType: true } } },
-  });
-  if (!current) {
-    throw new AppError(`Attribute ${attributeId} does not belong to this variant.`, 400);
+// Makes a variant's options exactly this list. Values are shared between
+// products, so they are never renamed, only swapped, and dropped when nothing
+// uses them any more.
+const setAttributes = async (tx, variantId, attributes) => {
+  const wanted = [];
+  for (const attribute of attributes.map(readAttribute).filter(Boolean)) {
+    wanted.push(await findOrCreateVariantValue(tx, attribute.type, attribute.value));
   }
-  const parsed = readAttribute(newAttribute);
-  if (!parsed) {
-    throw new AppError("Each attribute needs both a type and a value.", 400);
+  const current = await tx.productVariantValue.findMany({ where: { variantId }, orderBy: { id: "asc" } });
+  if (current.map((c) => c.valueId).join() === wanted.join()) return;
+  await tx.productVariantValue.deleteMany({ where: { variantId } });
+  for (const valueId of wanted) {
+    await tx.productVariantValue.create({ data: { variantId, valueId } });
   }
-  if (
-    current.value.variantType.name === parsed.type &&
-    current.value.value === parsed.value
-  ) {
-    return;
-  }
-  const valueId = await findOrCreateVariantValue(tx, parsed.type, parsed.value);
-  await tx.productVariantValue.update({
-    where: { id: current.id },
-    data: { valueId },
-  });
-  await removeUnusedVariantValues(tx, [current.valueId]);
+  await removeUnusedVariantValues(tx, current.map((c) => c.valueId).filter((id) => !wanted.includes(id)));
 };
 
 module.exports = {
@@ -1023,5 +1163,9 @@ module.exports = {
   deleteProduct,
   updateProduct,
   inventoryHistory,
-  restoreProduct
+  restoreProduct,
+  getOptionNames,
+  quickUpdate,
+  bulkUpdate,
+  addPhotos,
 };

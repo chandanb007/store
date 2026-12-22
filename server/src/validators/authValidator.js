@@ -37,4 +37,13 @@ const changePasswordSchema = Joi.object({
     .messages({ "string.min": "Use at least 8 characters for your new password.", "any.required": "Choose a new password.", "string.empty": "Choose a new password." }),
 });
 
-module.exports = { registerSchema, loginSchema, updateMeSchema, changePasswordSchema };
+const forgotPasswordSchema = Joi.object({ email: email.required() });
+
+const resetPasswordSchema = Joi.object({
+  token: Joi.string().trim().max(2000).required()
+    .messages({ "any.required": "This reset link is incomplete. Open the link from the email again.", "string.empty": "This reset link is incomplete. Open the link from the email again." }),
+  password: Joi.string().min(8).max(72).required()
+    .messages({ "string.min": "Use at least 8 characters for your new password.", "any.required": "Choose a new password.", "string.empty": "Choose a new password." }),
+});
+
+module.exports = { registerSchema, loginSchema, updateMeSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema };

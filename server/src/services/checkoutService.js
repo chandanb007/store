@@ -8,6 +8,7 @@ const AppError = require("../utils/appError.js");
 const { createPayment } = require("../services/paymentService.js");
 const { createOrderStatusHistory } = require("../helpers/OrderStatusHistoryHelper.js");
 const { validateCouponUsage, validateCouponAssignment } = require("../validators/couponValidator.js");
+const notify = require("./notifications/notificationService.js");
 
 // Only cash on delivery is live: the online gateways in the schema have no integration yet.
 const AVAILABLE_PAYMENT_METHODS = ["COD"];
@@ -28,7 +29,7 @@ const checkout = async (data = {}, userId) => {
   const address = await getAddress(data.addressId, userId);
   const { id: cartId } = await getCart(userId);
 
-  return prisma.$transaction(async (tx) => {
+  const orderNumber = await prisma.$transaction(async (tx) => {
     // A write first: it takes SQLite's write lock, so a second "Place order"
     // click (or another tab) waits here, then finds an empty cart and can't
     // create a duplicate order. Everything below reads a stable cart.
@@ -109,6 +110,9 @@ const checkout = async (data = {}, userId) => {
 
     return orderNumber;
   });
+  // Only after the order is saved: a failed order sends nothing.
+  notify.orderPlaced(orderNumber);
+  return orderNumber;
 };
 
 // What the checkout page needs in one call: the cart with fresh prices,

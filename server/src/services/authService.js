@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const AppError = require("../utils/appError");
 const { passwordStamp } = require("../helpers/passwordStamp");
+const notify = require("./notifications/notificationService.js");
 
 // bcrypt work factor: each step doubles the time needed to guess a password.
 const HASH_ROUNDS = 12;
@@ -25,7 +26,7 @@ const PUBLIC_USER = { id: true, firstName: true, lastName: true, email: true, mo
 const register = async (data) => {
   const hashedPassword = await bcrypt.hash(data.password, HASH_ROUNDS);
   // Only safe fields go back: never the password hash.
-  return prisma.user.create({
+  const user = await prisma.user.create({
     data: {
       firstName: data.firstName,
       lastName: data.lastName || null,
@@ -35,6 +36,8 @@ const register = async (data) => {
     },
     select: PUBLIC_USER,
   });
+  notify.welcome(user.id);
+  return user;
 };
 
 const login = async ({ email, password }) => {
@@ -100,7 +103,64 @@ const changePassword = async (userId, { currentPassword, newPassword }) => {
   return { token: signToken(updated) };
 };
 
+// ---------- forgotten passwords ----------
+
+const RESET_MINUTES = 30;
+// Reset links are signed with their own key, so one can never be used as a
+// sign-in token (or the other way round).
+const resetKey = () =>
+  crypto.createHmac("sha256", process.env.JWT_SECRET).update("password-reset-link").digest();
+
+// The link carries a fingerprint of the current password, so it stops working
+// as soon as the password changes: each link works once.
+const resetToken = (user) =>
+  jwt.sign({ sub: String(user.id), pv: passwordStamp(user.password) }, resetKey(), {
+    algorithm: "HS256",
+    expiresIn: `${RESET_MINUTES}m`,
+  });
+
+// Always answers the same way, quickly, whether or not the email is
+// registered: the reply must not reveal who has an account.
+const requestPasswordReset = ({ email }) => {
+  setImmediate(async () => {
+    try {
+      const user = await prisma.user.findUnique({ where: { email }, select: { id: true, password: true, isEnabled: true } });
+      if (!user || !user.isEnabled) return;
+      notify.passwordReset(user.id, resetToken(user), RESET_MINUTES);
+    } catch (error) {
+      console.error(`[auth] password reset for ${email} failed: ${error.message}`);
+    }
+  });
+};
+
+const INVALID_LINK = "This reset link has expired or was already used. Ask for a new one.";
+
+// Sets the new password. Every device signed in with the old one is signed out.
+const resetPassword = async ({ token, password }) => {
+  let claims;
+  try {
+    claims = jwt.verify(token, resetKey(), { algorithms: ["HS256"] });
+  } catch {
+    throw new AppError(INVALID_LINK, 400);
+  }
+  const user = await prisma.user.findUnique({ where: { id: Number(claims.sub) } });
+  if (!user || claims.pv !== passwordStamp(user.password)) {
+    throw new AppError(INVALID_LINK, 400);
+  }
+  if (!user.isEnabled) {
+    throw new AppError("This account has been blocked. Please contact support.", 403);
+  }
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { password: await bcrypt.hash(password, HASH_ROUNDS) },
+  });
+  // The page signs in with the new password, which also moves a guest cart over.
+  return { email: user.email };
+};
+
 module.exports = {
+  requestPasswordReset,
+  resetPassword,
   changePassword,
   register,
   login,

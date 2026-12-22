@@ -29,7 +29,6 @@ const saveGuestWishlist = (items) => localStorage.setItem(GUEST_WISHLIST, JSON.s
 
 export const AppProvider = ({ children }) => {
   // Load initial states from localStorage or defaults
-  const [products, setProducts] = useState([]);
   const [orderNumber,setOrderNumber] = useState();
 
   const [gustCart, setGuestCart] = useState(() => {
@@ -101,7 +100,6 @@ export const AppProvider = ({ children }) => {
   const [categories, setCategories] = useState([]);
   useEffect(() => {
     if (currentUser?.role === 'ADMIN') {
-      loadProducts();
       loadCategories();
     } else {
       loadPublicCategories();
@@ -115,14 +113,6 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     if (!currentUser) setOrders([]);
   }, [currentUser?.id]);
-  const loadProducts = async (filters) => {
-    try {
-      const response = await productService.getProducts(filters);
-      setProducts(response.data.data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
   const loadCategories = async (data) => {
     try {
       const response = await categoryService.getCategories(data);
@@ -236,136 +226,6 @@ export const AppProvider = ({ children }) => {
     );
   };
 
-  // Products Management
-  const addProduct = async (formState) => {
-    try {
-      const formData = new FormData();
-      formData.append("title", formState.title);
-      formData.append("description", formState.description);
-      formData.append("categoryId", formState.categoryId);
-      formData.append("isEnabled", formState.isEnabled ?? "true");
-
-      formState.images.forEach((file) => {
-        formData.append("primaryImages", file);
-      });
-      formState.variants.forEach((variant, index) => {
-        variant.images.forEach((file) => {
-          formData.append(`variantImages_${index}`, file);
-        });
-      });
-      formData.append(
-        "variants",
-        JSON.stringify(
-          formState.variants.map((v) => ({
-            ...v,
-            images: undefined, // remove File objects
-          })),
-        ),
-      );
-      const response = await productService.addProduct(formData);
-      if (response.status == 201) {
-        addNotification("success", response.data.message);
-        return true;
-      }
-    } catch (error) {
-      console.log(error);
-      addNotification(
-        "error",
-        error.response?.data?.message || "Something went wrong.",
-      );
-      return false;
-    }
-  };
-
-  const updateProduct = async (
-    id,
-    formState,
-    deletedProductMediaIds,
-    deletedVariantIds,
-    primaryMediaId,
-    deletedVariantAttributes
-  ) => {
-    try {
-      const formData = new FormData();
-      formData.append("title", formState.title);
-      formData.append("description", formState.description);
-      formData.append("isEnabled", formState.isEnabled);
-      formData.append("categoryId", formState.categoryId);
-      formData.append("deletedProductMediaIds", deletedProductMediaIds);
-      formData.append("deletedVariantIds", deletedVariantIds);
-      formData.append("primaryMediaId", primaryMediaId);
-      formData.append("deletedVariantAttributes", deletedVariantAttributes);
-      formState.images
-        .filter((image) => !image.isExisting)
-        .forEach((image) => {
-          formData.append("primaryImages", image);
-        });
-      // Only new files are uploaded; saved images are already on the server.
-      formState.variants.forEach((variant, index) => {
-        variant.images
-          .filter((image) => !image.isExisting)
-          .forEach((file) => {
-            formData.append(`variantImages_${index}`, file);
-          });
-      });
-      formData.append(
-        "variants",
-        JSON.stringify(
-          formState.variants.map((v) => ({
-            ...v,
-            images: undefined, // remove File objects
-          })),
-        ),
-      );
-      const response = await productService.updateProduct(id, formData);
-      if (response.status == 200) {
-        addNotification("success", response.data.message);
-        return true;
-      }
-    } catch (error) {
-      console.log(error);
-      addNotification(
-        "error",
-        error.response?.data?.message || "Something went wrong.",
-      );
-      return false;
-    }
-  };
-
-  const deleteProduct = async (id) => {
-    try {
-      const response = await productService.deleteProduct(id);
-      if (response.status == 200) {
-        addNotification("success",response.data.message);
-        return true;
-      }
-    } catch (error) {
-      console.log(error);
-      addNotification(
-        "error",
-        error.response?.data?.message || "Something went wrong.",
-      );
-       return false;
-    };
-  }
-  const restoreProduct = async (id) => {
-     try {
-      const response = await productService.restoreProduct(id);
-      if (response.status == 200) {
-        addNotification("success",response.data.message);
-        return true;
-      }
-    } catch (error) {
-      console.log(error);
-      addNotification(
-        "error",
-        error.response?.data?.message || "Something went wrong.",
-      );
-       return false;
-    };
-  }
-
- 
   // Wishlist. The token, not currentUser, says who is signed in, as these also
   // run in the middle of signing in.
   const loadWishlist = async () => {
@@ -944,7 +804,6 @@ export const AppProvider = ({ children }) => {
   return (
     <AppContext.Provider
       value={{
-        products,
         cart,
         gustCart,
         getUserCart,
@@ -965,10 +824,6 @@ export const AppProvider = ({ children }) => {
         deleteCategory,
         restoreCategory,
         toggleCategoryDisabled,
-        addProduct,
-        updateProduct,
-        deleteProduct,
-        restoreProduct,
         addToCart,
         removeFromCart,
         updateGustCartQty,
@@ -987,7 +842,6 @@ export const AppProvider = ({ children }) => {
         addNotification,
         removeNotification,
         toggleTheme,
-        loadProducts,
         applyCoupon,
         removeCoupon,
         addresses,

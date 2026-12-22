@@ -1,4 +1,5 @@
 const productService = require("../services/productService");
+const importService = require("../services/productImportService");
 const fs = require("fs/promises");
 const {success} = require("../helpers/apiResponse");
 const isAdmin = true;
@@ -62,7 +63,33 @@ const inventoryHistory = async(req,res,next) => {
   
 }
 
+const getOptionNames = async (req, res) =>
+  success(res, "Options fetched successfully.", await productService.getOptionNames(), 200);
+const quickUpdate = async (req, res) =>
+  success(res, "Changes saved.", await productService.quickUpdate(req.params.id, req.body), 200);
+const bulkUpdate = async (req, res) =>
+  success(res, "Changes saved.", await productService.bulkUpdate(req.body), 200);
+
+const planImport = async (req, res) =>
+  success(res, "Sheet checked.", await importService.planImport(req.body), 200);
+const runImport = async (req, res) =>
+  success(res, "Products imported.", await importService.runImport(req.body), 200);
+const addPhotos = async (req, res, next) => {
+  try {
+    return success(res, "Photos added.", await productService.addPhotos(req.files), 200);
+  } catch (error) {
+    await Promise.all((req.files ?? []).map((file) => fs.unlink(file.path).catch(() => {})));
+    return next(error);
+  }
+};
+
 module.exports = {
+  planImport,
+  runImport,
+  addPhotos,
+  getOptionNames,
+  quickUpdate,
+  bulkUpdate,
   createProduct,
   getProducts,
   getProductById,

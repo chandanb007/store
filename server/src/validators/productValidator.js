@@ -6,7 +6,7 @@ const positiveId = Joi.number().integer().positive().max(2147483647);
 // productService (toVariantData).
 const productSchema = Joi.object({
   title: Joi.string().trim().min(2).max(200).required().label("Title"),
-  description: Joi.string().trim().max(5000).required().label("Description"),
+  description: Joi.string().trim().max(5000).allow("").default("").label("Description"),
   categoryId: positiveId.required()
     .messages({ "*": "Choose a category." }),
   isEnabled: Joi.boolean().empty("").default(true)

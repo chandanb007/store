@@ -4,7 +4,7 @@ const authController = require("../controllers/authController");
 const { auth } = require("../middleware/auth");
 const validate = require("../middleware/validate");
 const { rateLimit } = require("../middleware/security");
-const { registerSchema, loginSchema, updateMeSchema, changePasswordSchema } = require("../validators/authValidator");
+const { registerSchema, loginSchema, updateMeSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema } = require("../validators/authValidator");
 
 // Slow down password guessing: 10 failed tries per email and 30 per network
 // address every 15 minutes. Successful sign-ins don't count.
@@ -43,5 +43,28 @@ const passwordLimit = rateLimit({
   message: "Too many attempts. Please wait 15 minutes and try again.",
 });
 router.post("/password", auth, passwordLimit, validate(changePasswordSchema), authController.changePassword);
+
+// Reset emails: 3 an hour to the same address (so nobody can flood an inbox)
+// and 10 an hour from one network.
+const forgotLimitByEmail = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  key: (req) => `forgot:${req.body.email}`,
+  message: "We've already sent several reset emails to this address. Check your inbox and spam folder, or try again in an hour.",
+});
+const forgotLimitByIp = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  key: (req) => `forgot-ip:${req.ip}`,
+  message: "Too many reset requests. Please try again in an hour.",
+});
+const resetLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  key: (req) => `reset-ip:${req.ip}`,
+  message: "Too many attempts. Please wait 15 minutes and try again.",
+});
+router.post("/forgot-password", forgotLimitByIp, validate(forgotPasswordSchema), forgotLimitByEmail, authController.forgotPassword);
+router.post("/reset-password", resetLimit, validate(resetPasswordSchema), authController.resetPassword);
 
 module.exports = router;

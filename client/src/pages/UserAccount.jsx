@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChangePassword } from "../components/ChangePassword.jsx";
+import { MarketingPreferences } from "../components/MarketingPreferences.jsx";
+import { forgotPassword } from "../services/authService.js";
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext.jsx';
 import { AddressBook } from '../components/AddressBook.jsx';
@@ -80,6 +82,21 @@ export const UserAccount = () => {
     } else {
       addNotification("error", res.error || "Authentication error.");
     }
+  };
+
+  // Asks for a reset email. The reply is the same whether or not the email has an account.
+  const [resetSentTo, setResetSentTo] = useState("");
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      await forgotPassword(email.trim());
+      setResetSentTo(email.trim());
+    } catch (error) {
+      addNotification("error", error.response?.data?.message || "We couldn't send the email. Please try again.");
+    }
+    setAuthBusy(false);
   };
 
   // Creates the account on the server and signs in.
@@ -288,23 +305,63 @@ export const UserAccount = () => {
           <div className="bg-white dark:bg-stone-900 border border-stone-100/45 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-xl space-y-6">
             <div className="text-center space-y-1.5">
               <span className="font-serif text-2xl font-bold dark:text-white">
-                Reset Credentials
+                Forgot your password?
               </span>
-              <p className="text-stone-400 text-xs leading-relaxed">
-                Forgotten your password?
-              </p>
             </div>
 
-            <div className="space-y-4 text-xs text-stone-500 text-center">
-              <p>Password reset by email isn't available yet. Please contact customer care and they'll reset it for you.</p>
-              <button
-                type="button"
-                className="underline font-semibold"
-                onClick={() => setAuthMode("login")}
-              >
-                Return to Login
-              </button>
-            </div>
+            {resetSentTo ? (
+              <div role="status" className="space-y-4 text-center">
+                <div className="mx-auto w-12 h-12 rounded-full bg-gold-500/15 flex items-center justify-center">
+                  <Mail className="w-5 h-5 text-gold-600" />
+                </div>
+                <p className="text-sm text-stone-700 dark:text-stone-200 leading-relaxed">
+                  If an account uses <strong className="break-all">{resetSentTo}</strong>, we've sent it an email with a link to choose a new password.
+                </p>
+                <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
+                  The link works for 30 minutes. Not there after a few minutes? Check your spam folder, or try again.
+                </p>
+                <div className="flex flex-col gap-2 text-xs font-semibold">
+                  <button type="button" className="underline cursor-pointer text-stone-600 dark:text-stone-300" onClick={() => setResetSentTo("")}>
+                    Use a different email
+                  </button>
+                  <button type="button" className="underline cursor-pointer text-stone-600 dark:text-stone-300" onClick={() => { setResetSentTo(""); setAuthMode("login"); }}>
+                    Back to sign in
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleForgotSubmit} className="space-y-4 text-xs font-semibold text-stone-400">
+                <p className="text-xs font-normal text-stone-500 dark:text-stone-400 text-center leading-relaxed">
+                  Enter the email you shop with and we'll send you a link to choose a new password.
+                </p>
+                <div className="space-y-1.5">
+                  <label htmlFor="forgot-email">Email ID *</label>
+                  <div className="relative">
+                    <input
+                      id="forgot-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full px-3.5 py-3 pl-10 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                    />
+                    <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-stone-400" />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="w-full py-3.5 disabled:opacity-60 bg-gold-500 hover:bg-gold-600 text-stone-950 font-bold uppercase rounded-xl tracking-wider cursor-pointer shadow-md"
+                >
+                  {authBusy ? "Sending…" : "Email me a reset link"}
+                </button>
+                <button type="button" className="w-full underline font-semibold text-stone-500 cursor-pointer" onClick={() => setAuthMode("login")}>
+                  Back to sign in
+                </button>
+              </form>
+            )}
           </div>
         )}
       </div>
@@ -447,7 +504,7 @@ export const UserAccount = () => {
             </div>
           )}
 
-          {activeTab === "profile" && <div className="mt-6"><ChangePassword /></div>}
+          {activeTab === "profile" && <div className="mt-6 space-y-6"><ChangePassword /><MarketingPreferences /></div>}
 
           {/* B. ADDRESS BOOK */}
           {activeTab === "addresses" && <AddressBook />}

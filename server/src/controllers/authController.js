@@ -49,7 +49,27 @@ const changePassword = async (req, res, next) => {
   }
 };
 
+// The same reply for every email address, registered or not.
+const forgotPassword = async (req, res, next) => {
+  try {
+    authService.requestPasswordReset(req.body);
+    return success(res, "If an account uses this email, we've sent it a link to reset the password. It works for 30 minutes.");
+  } catch (error) {
+    next(error);
+  }
+};
+const resetPassword = async (req, res, next) => {
+  try {
+    const result = await authService.resetPassword(req.body);
+    return success(res, "Your password has been reset. Any devices signed in with the old one have been signed out.", result);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
+  forgotPassword,
+  resetPassword,
     changePassword,
     updateMe,
     login,
