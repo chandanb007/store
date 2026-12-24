@@ -3,7 +3,7 @@ const createOrder = async (db, data) => {
     data,
   });
 };
-const createOrderItems = async (db, orderId, items) => {
+const createOrderItems = async (db, orderId, items, taxes = new Map()) => {
   return await db.OrderItem.createMany({
     data: items.map((item) => ({
       orderId: orderId,
@@ -14,6 +14,7 @@ const createOrderItems = async (db, orderId, items) => {
       qty: item.qty,
       unitPrice: item.unitPrice,
       totalPrice: item.totalPrice,
+      ...taxes.get(item.product.id),
     })),
   });
 };

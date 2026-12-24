@@ -14,65 +14,6 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Action bar on top for preview (hidden in print) */
-    .action-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      max-width: 850px;
-      margin: 0 auto 24px auto;
-      padding: 12px 24px;
-      background-color: #ffffff;
-      border-radius: 6px;
-      border: 1px solid #e2e8f0;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-    }
-
-    .action-title {
-      font-size: 14px;
-      font-weight: 600;
-      color: #0f172a;
-    }
-
-    .action-buttons {
-      display: flex;
-      gap: 12px;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 8px 16px;
-      font-size: 13px;
-      font-weight: 500;
-      border-radius: 4px;
-      border: 1px solid #e2e8f0;
-      background-color: #ffffff;
-      color: #334155;
-      cursor: pointer;
-      text-decoration: none;
-      transition: all 0.1s ease;
-    }
-
-    .btn:hover {
-      background-color: #f1f5f9;
-      color: #0f172a;
-      border-color: #cbd5e1;
-    }
-
-    .btn-primary {
-      background-color: #e11d48;
-      color: #ffffff;
-      border-color: #e11d48;
-    }
-
-    .btn-primary:hover {
-      background-color: #be123c;
-      border-color: #be123c;
-      color: #ffffff;
-    }
-
     /* Print layout container */
     .invoice-container {
       max-width: 850px;
@@ -129,6 +70,11 @@
 
     .meta-value {
       font-weight: 600;
+    }
+
+    .header-right .meta-value {
+      display: inline-block;
+      width: 130px;
     }
 
     /* Digitization Block (QR & Barcode info at the top) */
@@ -217,6 +163,7 @@
     }
 
     .product-table th {
+      white-space: nowrap;
       border-top: 2px solid #000000;
       border-bottom: 2px solid #000000;
       color: #000000;
@@ -284,24 +231,13 @@
       margin: 10px 0;
     }
 
-    .sig-stamp {
-      position: absolute;
-      right: 20px;
-      top: 10px;
-      width: 65px;
-      height: 65px;
-      border: 2px solid rgba(220, 38, 38, 0.4);
-      border-radius: 50%;
-      color: rgba(220, 38, 38, 0.6);
-      font-size: 8px;
-      font-weight: bold;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-transform: uppercase;
-      text-align: center;
-      transform: rotate(15deg);
-    }
+    .summary-box { border: 1px solid #000000; padding: 12px; background-color: #fcfcfc; }
+    .sum-row { display: table; width: 100%; font-size: 11px; margin-bottom: 6px; }
+    .sum-row div { display: table-cell; }
+    .sum-row div + div { text-align: right; font-weight: 600; white-space: nowrap; padding-left: 8px; }
+    .sum-row.discount { color: #047857; }
+    .sum-row.grand { font-size: 13px; font-weight: bold; margin: 10px 0 0; }
+    .sum-row.grand div { border-top: 2px solid #000000; padding-top: 8px; }
 
     /* Reg and legal footer */
     .reg-footer {
@@ -311,15 +247,6 @@
       font-size: 10px;
       color: #444444;
       line-height: 1.5;
-    }
-
-    .myntra-logo {
-      display: inline-block;
-      font-family: 'Arial Black', sans-serif;
-      font-weight: 900;
-      color: #e6195e;
-      font-size: 16px;
-      letter-spacing: -1px;
     }
 
     /* Print overrides to guarantee zero distortion and absolute fidelity */
@@ -333,9 +260,6 @@
         -webkit-font-smoothing: antialiased;
       }
 
-      .action-bar {
-        display: none !important;
-      }
 
       .invoice-container {
         border: none !important;

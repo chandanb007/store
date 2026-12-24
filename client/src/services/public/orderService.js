@@ -6,7 +6,7 @@ export const getOrderData = (orderNumber) => {
 
 // Possible until the store confirms the order. Puts its stock back.
 export const cancelOrder = (orderId) => {
-  return api.patch(`/${resourceBaseUrl}/${orderId}/status`, {});
+  return api.patch(`/${resourceBaseUrl}/${orderId}/status`, {}, { timeout: 30000 });
 };
 export const getOrders = () => {
   return api.get(`/${resourceBaseUrl}`);

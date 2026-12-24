@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { storeUrl } = require("./storeUrl.js");
 
 // Order numbers run in sequence, so a link with only the number would let
 // anyone look up other shoppers' orders. The link also carries a code made
@@ -17,12 +18,6 @@ const isTrackingCode = (orderNumber, code) => {
   const given = Buffer.from(String(code ?? ""));
   return given.length === expected.length && crypto.timingSafeEqual(given, expected);
 };
-
-// The store's public address: STORE_URL, else the first allowed client origin.
-const storeUrl = () =>
-  (process.env.STORE_URL || (process.env.CLIENT_ORIGIN || "http://localhost:3000").split(",")[0])
-    .trim()
-    .replace(/\/+$/, "");
 
 const trackingUrl = (orderNumber) =>
   `${storeUrl()}/tracking/${encodeURIComponent(orderNumber)}?t=${trackingCode(orderNumber)}`;

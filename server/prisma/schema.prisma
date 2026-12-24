@@ -13,6 +13,7 @@ datasource db {
 
 enum UserRole {
   ADMIN
+  STAFF
   CUSTOMER
 }
 
@@ -24,7 +25,9 @@ model User {
   mobile             String?             @unique
   password           String
   role               UserRole            @default(CUSTOMER)
+  permissions        String              @default("") // staff only, see helpers/permissions.js
   isEnabled          Boolean             @default(true)
+  photo              String? // see services/pictureService.js
   addresses          Address[]
   orders             Order[]
   carts              Cart[]
@@ -66,10 +69,14 @@ model Category {
   name        String    @unique
   slug        String    @unique
   description String?
+  image       String? // see services/pictureService.js
   isEnabled   Boolean   @default(false)
   deletedAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  // GST for products that don't have their own (see helpers/gst.js)
+  hsnCode     String?
+  gstRate     Float?
   products    Product[]
 }
 
@@ -89,6 +96,8 @@ model Product {
   variants              ProductVariant[]
   reviews               Review[]
   deletedAt             DateTime?
+  hsnCode               String?
+  gstRate               Float? // percent; null = the category's
 
   @@index([categoryId])
   @@index([slug])
@@ -189,6 +198,10 @@ model Order {
   orderStatusHistory    OrderStatusHistory[]
   payment               Payment?
   invoiceDate           DateTime?
+  // Set when the store was GST-registered at the time of the order
+  sellerGstin           String?
+  sellerState           String?
+  returns               ReturnRequest[]
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 
@@ -210,6 +223,9 @@ model OrderItem {
   qty          Int
   unitPrice    Int
   totalPrice   Int
+  hsnCode      String?
+  gstRate      Float?
+  returnItems  ReturnItem[]
 
   @@index([orderId])
   @@index([productId])
@@ -412,12 +428,34 @@ model Payment {
   paymentMethod        PaymentMethod
   paymentStatus        PaymentStatus @default(PENDING)
   amount               Int
+  refundedAmount       Int           @default(0)
   gatewayTransactionId String?
-  gatewayOrderId       String?
-  gatewayPaymentId     String?
-  remarks              String?
+  gatewayOrderId       String?       @unique
+  gatewayPaymentId     String?       @unique
+  isTest               Boolean       @default(false) // made with Razorpay's test keys: no real money
+  remarks              String? // how it was paid online: UPI, card...
+  refunds              PaymentRefund[]
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
+}
+
+// A refund sent through the payment provider.
+// QUEUED, PENDING (the provider has it), PROCESSED, FAILED or CLOSED (a failed one that was dealt with)
+model PaymentRefund {
+  id              Int      @id @default(autoincrement())
+  paymentId       Int
+  payment         Payment  @relation(fields: [paymentId], references: [id])
+  returnId        Int?
+  amount          Int
+  status          String   @default("QUEUED")
+  gatewayRefundId String?  @unique
+  idempotencyKey  String   @unique
+  error           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([paymentId])
+  @@index([status])
 }
 
 model OrderStatusHistory {
@@ -429,6 +467,60 @@ model OrderStatusHistory {
   createdAt DateTime    @default(now())
 
   @@index([orderId])
+}
+
+enum ReturnStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  RECEIVED // the items are back
+  REFUNDED
+  CANCELLED // by the customer
+}
+
+enum ReturnReason {
+  CHANGED_MIND
+  DAMAGED
+  FAULTY
+  WRONG_ITEM
+}
+
+model ReturnRequest {
+  id               Int          @id @default(autoincrement())
+  orderId          Int
+  order            Order        @relation(fields: [orderId], references: [id])
+  status           ReturnStatus @default(REQUESTED)
+  reason           ReturnReason
+  note             String? // from the customer
+  photos           String       @default("") // file names, private (see returnPhotos.js)
+  upiId            String? // removed once the return is closed
+  storeNote        String? // shown to the customer
+  handledBy        String?
+  refundAmount     Int?
+  refundMethod     String?
+  refundReference  String?
+  creditNoteNumber String?      @unique
+  createdAt        DateTime     @default(now())
+  decidedAt        DateTime?
+  receivedAt       DateTime?
+  closedAt         DateTime?
+  items            ReturnItem[]
+
+  @@index([orderId])
+  @@index([status])
+}
+
+model ReturnItem {
+  id           Int           @id @default(autoincrement())
+  returnId     Int
+  return       ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItemId  Int
+  orderItem    OrderItem     @relation(fields: [orderItemId], references: [id])
+  qty          Int
+  restockedQty Int           @default(0)
+
+  @@index([returnId])
+  @@index([orderItemId])
 }
 
 // One per customer and product. Only customers with a delivered order for the

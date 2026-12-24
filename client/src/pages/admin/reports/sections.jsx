@@ -131,7 +131,7 @@ export const ProductReport = ({ data }) => {
                             initialSort={{ key: "revenue",dir: "desc" }}
                             empty="No products sold in this period."
                             columns={[
-                                { key: "productTitle",label: "Product",render: (r) => <span className="font-medium">{r.productTitle}</span> },
+                                { key: "productTitle",label: "Product",render: (r) => <span className="font-medium capitalize">{r.productTitle}</span> },
                                 { key: "sku",label: "SKU" },
                                 { key: "category",label: "Category" },
                                 { key: "units",label: "Units",align: "right" },
@@ -218,7 +218,7 @@ export const InventoryReport = ({ data,lowStock,onLowStockChange }) => {
                 title="Stock levels"
                 description="Lowest stock first. Days of cover = stock ÷ average daily sales in the 30 days to the end of the period. The date range doesn't change stock levels: they're always current."
                 actions={
-                    <label className="flex items-center gap-2 text-[11px] text-stone-500">
+                    <label className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400 capitalize">
                         Low stock at
                         <input
                             type="number"
@@ -238,7 +238,7 @@ export const InventoryReport = ({ data,lowStock,onLowStockChange }) => {
                     empty="No products yet."
                     columns={[
                         { key: "state",label: "State",render: (r) => <StockState state={r.state} />,sortValue: (r) => ({ OUT: 0,LOW: 1,OK: 2 })[r.state] },
-                        { key: "productTitle",label: "Product",render: (r) => <span className="font-medium">{r.productTitle}{!r.sellable && <span className="ml-1.5 text-[10px] text-stone-400">(hidden)</span>}</span> },
+                        { key: "productTitle",label: "Product",render: (r) => <span className="font-medium capitalize">{r.productTitle}{!r.sellable && <span className="ml-1.5 text-xs text-stone-500 dark:text-stone-400">(hidden)</span>}</span> },
                         { key: "sku",label: "SKU" },
                         { key: "category",label: "Category" },
                         { key: "stock",label: "Stock",align: "right" },
@@ -259,7 +259,7 @@ export const InventoryReport = ({ data,lowStock,onLowStockChange }) => {
                                     <span className="text-stone-700 dark:text-stone-200">{movementLabel[m.type] ?? m.type}</span>
                                     <span className="tabular-nums font-semibold text-stone-900 dark:text-stone-100">
                                         {m.units > 0 ? "+" : ""}{num(m.units)} units
-                                        <span className="ml-2 font-normal text-xs text-stone-400">{num(m.entries)} entries</span>
+                                        <span className="ml-2 font-normal text-xs text-stone-500 dark:text-stone-400">{num(m.entries)} entries</span>
                                     </span>
                                 </li>
                             ))}
@@ -345,7 +345,7 @@ export const CustomerReport = ({ data }) => {
                     initialSort={{ key: "spent",dir: "desc" }}
                     empty="No orders in this period."
                     columns={[
-                        { key: "name",label: "Customer",render: (r) => <span className="font-medium">{r.name}{r.role === "ADMIN" && <span className="ml-1.5 text-[10px] text-stone-400">(admin)</span>}</span> },
+                        { key: "name",label: "Customer",render: (r) => <span className="font-medium">{r.name}{(r.role === "ADMIN" || r.role === "STAFF") && <span className="ml-1.5 text-xs text-stone-500 dark:text-stone-400">({r.role === "ADMIN" ? "owner" : "staff"})</span>}</span> },
                         { key: "email",label: "Email" },
                         { key: "orders",label: "Orders",align: "right" },
                         { key: "spent",label: "Spent",align: "right",render: (r) => money(r.spent) },

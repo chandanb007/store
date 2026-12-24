@@ -1,18 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../../../contexts/AppContext.jsx';
-import {
-  Tag,
-  Plus,
-  Edit2,
-  Trash2,
-  X,
-  AlertTriangle,
-  Layers,
-  Check,
-  Eye,
-  EyeOff,
-  ArchiveRestore,
-} from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { getCategoryById } from "../../../services/categoryService.js";
 import Add from './Add.jsx';
 import Listing from './Listing.jsx';
@@ -32,6 +20,9 @@ export const AdminCategories = () => {
   // Local component states
   const [newCatName, setNewCatName] = useState("");
   const [newCatDes, setNewCatDes] = useState("");
+  const [newPicture, setNewPicture] = useState(null);
+  const [updatedPicture, setUpdatedPicture] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [editingCatId, setEditingCatId] = useState(null);
   const [updatedCatName, setUpdatedCatName] = useState("");
   const [updatedCatDes, setUpdatedCatDes] = useState("");
@@ -53,11 +44,14 @@ export const AdminCategories = () => {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    if (!newCatName.trim()) return;
-    const created = await createCategory(newCatName.trim(), newCatDes.trim());
+    if (!newCatName.trim() || saving) return;
+    setSaving(true);
+    const created = await createCategory(newCatName.trim(), newCatDes.trim(), newPicture);
+    setSaving(false);
     if (created) {
       setNewCatName("");
       setNewCatDes("");
+      setNewPicture(null);
       // The newest category is listed first, so show page 1.
       const next = { ...filters, page: 1 };
       setFilters(next);
@@ -65,7 +59,8 @@ export const AdminCategories = () => {
     }
   };
 
-  const handleStartRename = (catId, name, description) => {
+  const handleStartRename = (catId, name, description, image) => {
+    setUpdatedPicture(image ? { url: image } : null);
     setEditingCatId(catId);
     setUpdatedCatDes(description ?? "");
     setUpdatedCatName(name);
@@ -73,12 +68,15 @@ export const AdminCategories = () => {
 
   const handleSaveRename = async (e) => {
     e.preventDefault();
-    if (!updatedCatName.trim() || !editingCatId) return;
+    if (!updatedCatName.trim() || !editingCatId || saving) return;
+    setSaving(true);
     const saved = await updateCategory(
       editingCatId,
       updatedCatName.trim(),
       updatedCatDes.trim(),
+      updatedPicture,
     );
+    setSaving(false);
     // Keep the editor open with the typed text if the save failed.
     if (saved) {
       setEditingCatId(null);
@@ -117,7 +115,7 @@ export const AdminCategories = () => {
   const filterConfig = [
     {
       name: "search",
-      label: "Name/Description",
+      label: "Name or description",
       type: "text",
       placeholder: "Search name or description...",
       width: "lg:col-span-2",
@@ -156,20 +154,20 @@ export const AdminCategories = () => {
     reload(cleared);
   };
   return (
-    <div className="space-y-8 max-w-7xl">
+    <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-stone-200/50 dark:border-stone-800 pb-5">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100">
-            Category Management
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100">
+            Product categories
           </h1>
-          <p className="text-xs text-stone-400">
+          <p className="text-xs text-stone-500 dark:text-stone-400">
             Group your products. Changes show in the store straight away.
           </p>
         </div>
       </div>
     
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Creator Control Form */}
           <Add
         handleCreate={handleCreate}
@@ -177,6 +175,9 @@ export const AdminCategories = () => {
         setNewCatDes={setNewCatDes}
         newCatName={newCatName}
         newCatDes={newCatDes}
+        newPicture={newPicture}
+        setNewPicture={setNewPicture}
+        saving={saving}
         />
        
         <Listing
@@ -186,6 +187,9 @@ export const AdminCategories = () => {
           setUpdatedCatName={setUpdatedCatName}
           updatedCatDes={updatedCatDes}
           setUpdatedCatDes={setUpdatedCatDes}
+          updatedPicture={updatedPicture}
+          setUpdatedPicture={setUpdatedPicture}
+          saving={saving}
           setEditingCatId={setEditingCatId}
           toggleCategoryDisabled={handleToggleStatus}
           handleStartRename={handleStartRename}
@@ -205,7 +209,7 @@ export const AdminCategories = () => {
       {/* Delete Confirmation Alert Modal */}
       {deleteCandidate && (
         <div className="fixed inset-0 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-55 animate-fade-in">
-          <div className="bg-white dark:bg-stone-900 border border-stone-200/40 dark:border-stone-800/30 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4">
+          <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center gap-3 text-red-500 border-b border-stone-100 dark:border-stone-800 pb-3">
               <AlertTriangle className="w-6 h-6 text-red-500" />
               <h4 className="font-serif text-base font-bold text-stone-950 dark:text-white">
@@ -213,7 +217,7 @@ export const AdminCategories = () => {
               </h4>
             </div>
 
-            <p className="text-xs text-stone-500 leading-relaxed">
+            <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
               The category{" "}
               <strong className="text-stone-900 dark:text-white">
                 "{deleteCandidate.name}"
@@ -238,12 +242,12 @@ export const AdminCategories = () => {
                 onClick={() => setDeleteCandidate(null)}
                 className="px-4 py-2 border border-stone-200 dark:border-stone-800 rounded-xl text-stone-600 dark:text-stone-300 text-xs font-bold hover:bg-stone-50 dark:hover:bg-stone-950"
               >
-                Go Back
+                Cancel
               </button>
               <button
                 type="button"
                 onClick={handleExecuteDelete}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-extrabold tracking-wider uppercase transition-all"
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-semibold transition-all"
               >
                 Delete
               </button>

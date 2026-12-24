@@ -21,7 +21,8 @@ const parseDay = (value, label) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   if (!match) throw new AppError(`${label} must be a date like 2026-01-31.`, 400);
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  if (Number.isNaN(date.getTime())) throw new AppError(`${label} is not a valid date.`, 400);
+  // 31 February would silently become 2 March.
+  if (toKey(date) !== match[0]) throw new AppError(`${label} is not a valid date.`, 400);
   return date;
 };
 
@@ -163,9 +164,11 @@ const getSalesReport = async (range) => {
     byMethod[method].orders += 1;
     byMethod[method].revenue += order.grandTotal;
     const status = order.payment?.paymentStatus;
-    if (status === "SUCCESS") collection.received += order.grandTotal;
+    // Part of a paid order may have been refunded after a return.
+    const refunded = status === "REFUNDED" ? order.payment.refundedAmount || order.grandTotal : order.payment?.refundedAmount ?? 0;
+    collection.refunded += refunded;
+    if (status === "SUCCESS" || status === "REFUNDED") collection.received += Math.max(order.grandTotal - refunded, 0);
     else if (status === "FAILED") collection.failed += order.grandTotal;
-    else if (status === "REFUNDED") collection.refunded += order.grandTotal;
     else collection.awaiting += order.grandTotal;
   }
 
@@ -313,7 +316,9 @@ const getProductReport = async (range) => {
 /* -------------------------------------------------------------- Inventory */
 
 const getInventoryReport = async (range, query) => {
-  const lowStock = Math.max(Number(query.lowStock) || 5, 0);
+  // 0 is a choice too: only what has run out.
+  const asked = String(query.lowStock ?? "").trim();
+  const lowStock = asked !== "" && Number.isFinite(Number(asked)) ? Math.max(Number(asked), 0) : 5;
   const salesStart = addDays(range.to, -29);
   const [variants, movements, recentSales] = await Promise.all([
     prisma.productVariant.findMany({
@@ -583,7 +588,7 @@ const getOperationsReport = async (range) => {
     }),
     prisma.orderStatusHistory.findMany({
       where: { status: "DELIVERED", createdAt: { gte: range.from, lt: range.end } },
-      include: { order: { select: { id: true, orderNumber: true, createdAt: true } } },
+      include: { order: { select: { createdAt: true, orderStatusHistory: { where: { status: "DELIVERED" }, orderBy: { id: "asc" }, take: 1, select: { id: true } } } } },
     }),
     prisma.order.findMany({
       where: { createdAt: { gte: range.from, lt: range.end } },
@@ -614,7 +619,10 @@ const getOperationsReport = async (range) => {
   });
 
   // Time from placing to delivery, for orders delivered in the range.
+  // Later entries of a delivered order (such as a failed refund) carry the same
+  // status, so only its first one is the delivery.
   const fulfilmentHours = delivered
+    .filter((entry) => entry.id === entry.order.orderStatusHistory[0].id)
     .map((entry) => (entry.createdAt - entry.order.createdAt) / (60 * 60 * 1000))
     .filter((hours) => hours >= 0)
     .sort((a, b) => a - b);
@@ -664,7 +672,7 @@ const REPORTS = {
 };
 
 const getReport = async (type, query = {}) => {
-  const build = REPORTS[type];
+  const build = Object.hasOwn(REPORTS, type) ? REPORTS[type] : null;
   if (!build) throw new AppError("Unknown report.", 404);
   const range = parseRange(query);
   return { type, range: rangeInfo(range), generatedAt: new Date(), ...(await build(range, query)) };

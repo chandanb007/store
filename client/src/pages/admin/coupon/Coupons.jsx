@@ -118,8 +118,8 @@ export const Coupons = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-serif text-xl font-bold text-stone-900 dark:text-white flex items-center gap-2">
-            <TicketPercent className="w-5 h-5 text-gold-600" /> Coupons
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+            <TicketPercent className="w-5 h-5 text-gold-700 dark:text-gold-400" /> Coupons
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400">
             {summary
@@ -128,7 +128,7 @@ export const Coupons = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 hover:text-gold-600 cursor-pointer">
+          <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:text-gold-700 cursor-pointer">
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
           <button type="button" onClick={() => setEditing("new")} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gold-500 hover:bg-gold-600 text-stone-950 text-sm font-semibold cursor-pointer">
@@ -147,7 +147,7 @@ export const Coupons = () => {
 
       {error && <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 text-red-700 text-sm border border-red-200">{error}</div>}
 
-      <ul className={`divide-y divide-stone-200 dark:divide-stone-800 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900/60 ${loading ? "opacity-60" : ""}`}>
+      <ul className={`divide-y divide-stone-200 dark:divide-stone-800 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${loading ? "opacity-60" : ""}`}>
         {coupons.length === 0 && (
           <li className="px-4 py-10 text-center text-sm text-stone-500 dark:text-stone-400">
             {loading ? "Loading coupons..." : filtered ? "No coupons match these filters." : "No coupons yet. Create one to offer shoppers a discount."}
@@ -160,7 +160,7 @@ export const Coupons = () => {
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-bold text-stone-900 dark:text-stone-100 break-all">{coupon.code}</span>
-                  <button type="button" onClick={() => copy(coupon.code)} title="Copy code" aria-label={`Copy ${coupon.code}`} className="text-stone-500 hover:text-gold-600 cursor-pointer">
+                  <button type="button" onClick={() => copy(coupon.code)} title="Copy code" aria-label={`Copy ${coupon.code}`} className="text-stone-500 dark:text-stone-400 hover:text-gold-700 cursor-pointer">
                     <Copy className="w-3.5 h-3.5" />
                   </button>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${state.className}`}>{state.label}</span>

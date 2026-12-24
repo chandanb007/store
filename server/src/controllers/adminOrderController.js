@@ -21,8 +21,8 @@ const updateStatus = async (req, res, next) => {
     try {
         const order = await orderService.updateStatus(
           req.params.id,
-          req.body.status,
-          req.body.remark,
+          req.body?.status,
+          req.body?.remark,
         );
         return success(res, "Order updated.", order);
     } catch (error) {

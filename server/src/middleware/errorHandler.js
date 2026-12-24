@@ -48,8 +48,9 @@ const errorHandler = (err, req, res, next) => {
   }
 
   const statusCode = Number(err.statusCode || err.status) || 500;
-  // 4xx errors are raised on purpose with a message meant for the user.
-  if (statusCode < 500) {
+  // 4xx errors, and those marked `expose` (another service is down), are raised
+  // on purpose with a message meant for the user.
+  if (statusCode < 500 || err.expose === true) {
     return res.status(statusCode).json({ success: false, message: err.message });
   }
 

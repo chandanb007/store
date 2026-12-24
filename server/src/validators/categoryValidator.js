@@ -18,7 +18,8 @@ const updateCategorySchema = Joi.object({
     .max(200)
     .required(),
   description : Joi.string().trim().max(200).allow("", null).optional(),
-  isEnabled : Joi.boolean().optional()
+  isEnabled : Joi.boolean().optional(),
+  removeImage : Joi.boolean().optional() // a new picture is sent as a file instead
 });
 const deleteCategorySchema = Joi.object({
   id: Joi.number().required()

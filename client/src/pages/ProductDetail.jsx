@@ -1,8 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { photo } from "../utils/photo.js";
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Heart, Loader2, Minus, Package, Plus, ShoppingBag } from 'lucide-react';
+import { Heart, ShoppingBag } from 'lucide-react';
 import { useApp } from '../contexts/AppContext.jsx';
+import { Gallery, imagesOf } from '../components/Gallery.jsx';
+import { OptionPicker } from '../components/OptionPicker.jsx';
+import { Price } from '../components/Price.jsx';
+import { QuantityStepper } from '../components/QuantityStepper.jsx';
 import { ProductCard } from '../components/ProductCard.jsx';
 import { ProductReviews } from '../components/ProductReviews.jsx';
 import { Stars } from '../components/Stars.jsx';
@@ -10,74 +13,9 @@ import { getPublicProduct, getPublicProducts } from '../services/public/productS
 
 const MAX_QTY = 99; // the cart's limit per item
 
-const rupees = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
-
-const optionValues = (variant) =>
-  (variant.variantValues ?? [])
-    .filter((v) => v.value)
-    .map((v) => ({ type: v.value.variantType?.name ?? 'Option', value: v.value.value }));
-const valueOf = (variant, type) => optionValues(variant).find((v) => v.type === type)?.value;
-
-const imagesOf = (media) =>
-  [...(media ?? [])].sort((a, b) => b.isPrimary - a.isPrimary || a.sortOrder - b.sortOrder).map((m) => m.media?.url).filter(Boolean);
-
-// [{ type: "Size", values: ["M", "L"] }, ...], or null when the options don't
-// form a clean set (missing or repeated combinations), to list them one by one.
-const groupOptions = (variants) => {
-  const types = [...new Set(variants.flatMap((v) => optionValues(v).map((o) => o.type)))];
-  const combos = variants.map((v) => types.map((t) => valueOf(v, t)));
-  const complete = types.length > 0 && combos.every((c) => c.every((x) => x != null));
-  const unique = new Set(combos.map((c) => JSON.stringify(c))).size === variants.length;
-  if (!complete || !unique) return null;
-  return types.map((type) => ({ type, values: [...new Set(variants.map((v) => valueOf(v, type)))] }));
-};
-
-// The option to switch to when a value is picked: has that value, keeps as
-// many of the other choices as possible, and is in stock if there's a choice.
-const bestMatch = (variants, current, type, value) => {
-  const score = (v) =>
-    optionValues(v).filter((o) => o.type !== type && valueOf(current, o.type) === o.value).length * 2 + (v.qty > 0 ? 1 : 0);
-  return variants.filter((v) => valueOf(v, type) === value).sort((a, b) => score(b) - score(a))[0];
-};
-
-const choice = (selected, inStock) =>
-  `px-3.5 py-2 rounded-lg border text-sm font-semibold cursor-pointer ${
-    selected
-      ? 'border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
-      : 'border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:border-stone-500'
-  } ${inStock ? '' : 'line-through opacity-60'}`;
-
 const Message = ({ children }) => (
   <div className="max-w-7xl mx-auto px-4 py-28 text-center space-y-4 text-stone-600 dark:text-stone-300">{children}</div>
 );
-
-const Gallery = ({ images, title }) => {
-  const [index, setIndex] = useState(0);
-  const image = images[index] ?? images[0];
-  return (
-    <div className="space-y-3">
-      <div className="aspect-square rounded-2xl overflow-hidden bg-stone-100 dark:bg-stone-800 flex items-center justify-center">
-        {image ? <img src={photo(image, 1600)} alt={title} className="w-full h-full object-contain" /> : <Package className="w-14 h-14 text-stone-400" />}
-      </div>
-      {images.length > 1 && (
-        <div className="flex gap-2.5 overflow-x-auto p-1">
-          {images.map((src, i) => (
-            <button
-              key={src}
-              type="button"
-              onClick={() => setIndex(i)}
-              aria-label={`Show picture ${i + 1} of ${images.length}`}
-              aria-pressed={src === image}
-              className={`w-18 h-18 shrink-0 rounded-lg overflow-hidden cursor-pointer ring-2 ${src === image ? 'ring-stone-900 dark:ring-stone-100' : 'ring-transparent opacity-70 hover:opacity-100'}`}
-            >
-              <img src={photo(src, 240)} alt="" className="w-full h-full object-cover" />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
 
 const ProductView = ({ product, summary }) => {
   const { addToCart, toggleWishlist, wishlist, addNotification, currentUser } = useApp();
@@ -90,7 +28,6 @@ const ProductView = ({ product, summary }) => {
   // The chosen option lives in the URL, so a link can open a certain one.
   const variant =
     variants.find((v) => String(v.id) === searchParams.get('option')) ?? variants.find((v) => v.qty > 0) ?? variants[0];
-  const groups = useMemo(() => groupOptions(variants), [variants]);
 
   const choose = (next) => {
     const params = new URLSearchParams(searchParams);
@@ -102,8 +39,6 @@ const ProductView = ({ product, summary }) => {
   const images = [...new Set([...imagesOf(variant?.productMedia), ...imagesOf(product.productMedia)])];
   const stock = variant?.qty ?? 0;
   const limit = Math.min(stock, MAX_QTY);
-  const onSale = variant?.discountedPrice > 0 && variant.discountedPrice < variant.price;
-  const price = variant?.discountedPrice ?? variant?.price;
   const saved = Boolean(variant) && wishlist.some((item) => item.variantId === variant.id);
   const details = [['Material', variant?.material], ['Style', variant?.style], ['SKU', variant?.sku]].filter(([, value]) => value);
 
@@ -122,8 +57,14 @@ const ProductView = ({ product, summary }) => {
 
       <div className="space-y-6">
         <div className="space-y-2">
-          {product.category?.name && <p className="text-sm text-stone-500 dark:text-stone-400">{product.category.name}</p>}
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100 break-words">{product.title}</h1>
+          {product.category && (
+            <nav aria-label="Breadcrumb" className="flex flex-wrap gap-x-2 text-sm text-stone-500 dark:text-stone-400">
+              <Link to="/" className="hover:underline">Home</Link>
+              <span aria-hidden="true">/</span>
+              <Link to={`/category/${encodeURIComponent(product.category.slug)}`} className="hover:underline capitalize">{product.category.name}</Link>
+            </nav>
+          )}
+          <h1 className="page-title break-words capitalize">{product.title}</h1>
           {summary.reviewCount > 0 && (
             <a href="#reviews" className="inline-flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300 hover:underline">
               <Stars rating={summary.rating} /> {summary.rating} ({summary.reviewCount} review{summary.reviewCount === 1 ? '' : 's'})
@@ -136,81 +77,33 @@ const ProductView = ({ product, summary }) => {
         ) : (
           <>
             <div className="space-y-1">
-              <p className="flex flex-wrap items-baseline gap-x-3 tabular-nums">
-                <span className="text-3xl font-bold text-stone-900 dark:text-white">{rupees(price)}</span>
-                {onSale && (
-                  <>
-                    <s className="text-lg text-stone-500 dark:text-stone-400">{rupees(variant.price)}</s>
-                    <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                      {Math.round((1 - variant.discountedPrice / variant.price) * 100)}% off
-                    </span>
-                  </>
-                )}
-              </p>
+              <Price price={variant.discountedPrice ?? variant.price} was={variant.price} className="text-3xl" />
               <p role="status" className={`text-sm font-semibold ${stock <= 0 ? 'text-red-600 dark:text-red-400' : stock <= 5 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
                 {stock <= 0 ? 'Out of stock' : stock <= 5 ? `Only ${stock} left` : 'In stock'}
               </p>
             </div>
 
-            {groups
-              ? groups.map(({ type, values }) => (
-                  <div key={type} role="group" aria-label={type} className="space-y-2">
-                    <p className="text-sm text-stone-600 dark:text-stone-300">
-                      {type}: <span className="font-semibold text-stone-900 dark:text-stone-100">{valueOf(variant, type)}</span>
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {values.map((value) => {
-                        const match = bestMatch(variants, variant, type, value);
-                        const selected = valueOf(variant, type) === value;
-                        return (
-                          <button key={value} type="button" aria-pressed={selected} onClick={() => choose(selected ? variant : match)} className={choice(selected, (selected ? variant : match).qty > 0)}>
-                            {value}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))
-              : variants.length > 1 && (
-                  <div role="group" aria-label="Options" className="space-y-2">
-                    <p className="text-sm text-stone-600 dark:text-stone-300">Options</p>
-                    <div className="flex flex-wrap gap-2">
-                      {variants.map((v) => (
-                        <button key={v.id} type="button" aria-pressed={v.id === variant.id} onClick={() => choose(v)} className={choice(v.id === variant.id, v.qty > 0)}>
-                          {optionValues(v).map((o) => o.value).join(' / ') || v.sku}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
+            <OptionPicker variants={variants} variant={variant} onChoose={choose} />
 
             {stock > 0 && (
               <div className="flex items-center gap-3 text-sm text-stone-600 dark:text-stone-300">
                 Quantity
-                <div className="flex items-center rounded-lg border border-stone-300 dark:border-stone-700">
-                  <button type="button" aria-label="Decrease quantity" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)} className="p-2.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                    <Minus className="w-4 h-4" />
-                  </button>
-                  <span aria-live="polite" className="w-9 text-center font-semibold tabular-nums text-stone-900 dark:text-stone-100">{quantity}</span>
-                  <button type="button" aria-label="Increase quantity" disabled={quantity >= limit} onClick={() => setQuantity(quantity + 1)} className="p-2.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
+                <QuantityStepper quantity={quantity} max={limit} onChange={setQuantity} />
               </div>
             )}
 
             <div className="flex flex-wrap gap-3">
               {stock > 0 && (
                 <>
-                  <button type="button" onClick={() => add(false)} disabled={busy} className="flex-1 min-w-36 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-stone-900 dark:border-stone-100 text-stone-900 dark:text-stone-100 text-sm font-bold cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+                  <button type="button" onClick={() => add(false)} disabled={busy} className="btn-outline flex-1 min-w-36">
                     <ShoppingBag className="w-4 h-4" /> Add to cart
                   </button>
-                  <button type="button" onClick={() => add(true)} disabled={busy} className="flex-1 min-w-36 px-4 py-3 rounded-xl bg-gold-500 hover:bg-gold-600 text-stone-950 text-sm font-bold cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+                  <button type="button" onClick={() => add(true)} disabled={busy} className="btn-primary flex-1 min-w-36">
                     Buy now
                   </button>
                 </>
               )}
-              <button type="button" onClick={() => toggleWishlist(product, variant)} aria-pressed={saved} className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-stone-300 dark:border-stone-700 text-sm font-semibold text-stone-700 dark:text-stone-200 cursor-pointer">
+              <button type="button" onClick={() => toggleWishlist(product, variant)} aria-pressed={saved} className="btn-outline">
                 <Heart className={`w-4 h-4 ${saved ? 'fill-rose-500 text-rose-500' : ''}`} /> {saved ? 'Saved' : 'Save'}
               </button>
             </div>
@@ -268,14 +161,22 @@ export const ProductDetail = () => {
   }, [id, attempt]);
 
   if (state.status === 'loading') {
-    return <Message><p role="status" className="inline-flex items-center gap-2 text-sm"><Loader2 className="w-4 h-4 animate-spin" /> Loading product…</p></Message>;
+    return (
+      <div role="status" className="page py-8 grid md:grid-cols-2 gap-8 lg:gap-12 animate-pulse">
+        <span className="sr-only">Loading product…</span>
+        <div className="aspect-square rounded-2xl bg-stone-200 dark:bg-stone-800" />
+        <div className="space-y-5">
+          {['w-1/3 h-4', 'w-3/4 h-8', 'w-1/2 h-8', 'w-full h-12', 'w-full h-24'].map((size) => <div key={size} className={`${size} rounded-lg bg-stone-200 dark:bg-stone-800`} />)}
+        </div>
+      </div>
+    );
   }
   if (state.status === 'missing') {
     return (
       <Message>
         <h1 className="font-serif text-2xl font-bold text-stone-900 dark:text-white">Product not found</h1>
         <p className="text-sm">It may have been removed, or the link may be wrong.</p>
-        <Link to="/shop" className="inline-block px-4 py-2.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-bold text-xs">Browse products</Link>
+        <Link to="/shop" className="btn-primary capitalize">Browse products</Link>
       </Message>
     );
   }
@@ -297,8 +198,8 @@ export const ProductDetail = () => {
       <ProductReviews key={`reviews-${product.id}`} productId={product.id} onSummary={setSummary} />
       {related.length > 0 && (
         <section className="space-y-5">
-          <h2 className="font-serif text-xl font-bold text-stone-900 dark:text-stone-100">More in {product.category?.name}</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <h2 className="section-title">More in {product.category?.name}</h2>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
             {related.map((p) => <ProductCard key={p.id} product={p} />)}
           </div>
         </section>

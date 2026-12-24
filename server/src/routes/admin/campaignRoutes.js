@@ -1,11 +1,11 @@
 const express = require("express");
 const { rateLimit } = require("../../middleware/security");
-const { auth, allowRoles } = require("../../middleware/auth");
+const { auth, allowArea } = require("../../middleware/auth");
 const controller = require("../../controllers/campaignController");
 
 const router = express.Router();
 router.param("id", require("../../middleware/numericId"));
-router.use(auth, allowRoles("ADMIN"));
+router.use(auth, allowArea("messages"));
 
 const tests = rateLimit({
   windowMs: 60 * 1000,

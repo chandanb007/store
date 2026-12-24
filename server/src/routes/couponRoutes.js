@@ -2,21 +2,21 @@ const express = require("express");
 const router = express.Router();
 router.param("id", require("../middleware/numericId"));
 
-const {auth,allowRoles} = require("../middleware/auth")
+const {auth,allowArea} = require("../middleware/auth")
 const couponController =  require('../controllers/couponController');
 const validate = require("../middleware/validate");
 const { createCouponSchema, updateCouponSchema, assignCouponSchema, couponStatusSchema } = require("../validators/couponSchema");
 
 //admin endpoints
-router.post("/", auth, allowRoles("ADMIN"), validate(createCouponSchema), couponController.addCoupon);
-router.post("/:id/users",auth,allowRoles("ADMIN"), validate(assignCouponSchema), couponController.assignCouponToUsers);
+router.post("/", auth, allowArea("coupons"), validate(createCouponSchema), couponController.addCoupon);
+router.post("/:id/users",auth,allowArea("coupons"), validate(assignCouponSchema), couponController.assignCouponToUsers);
 
-router.get("/:id",auth,allowRoles("ADMIN"), couponController.getCouponById);
-router.get("/",auth,allowRoles("ADMIN"), couponController.getCoupons);
+router.get("/:id",auth,allowArea("coupons"), couponController.getCouponById);
+router.get("/",auth,allowArea("coupons"), couponController.getCoupons);
 
-router.put("/:id",auth,allowRoles("ADMIN"), validate(updateCouponSchema), couponController.updateCoupon);
-router.put("/:id/status",auth,allowRoles("ADMIN"), validate(couponStatusSchema), couponController.enableOrDisableCoupon);
-router.delete("/:id",auth,allowRoles("ADMIN"), couponController.deleteCoupon);
+router.put("/:id",auth,allowArea("coupons"), validate(updateCouponSchema), couponController.updateCoupon);
+router.put("/:id/status",auth,allowArea("coupons"), validate(couponStatusSchema), couponController.enableOrDisableCoupon);
+router.delete("/:id",auth,allowArea("coupons"), couponController.deleteCoupon);
 
 
 module.exports = router;

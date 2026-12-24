@@ -30,7 +30,7 @@ export const MarketingPreferences = () => {
   };
 
   return (
-    <div className="bg-white dark:bg-stone-900 border border-stone-100/45 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-sm space-y-4">
+    <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-sm space-y-4">
       <h2 className="font-serif text-lg font-bold pb-2 border-b border-stone-100 dark:border-stone-800 dark:text-white">Offers and news</h2>
       {[["email", "Send me offers by email"], ["sms", "Send me offers by SMS"]].map(([key, label]) => (
         <label key={key} className="flex items-center gap-2.5 text-sm text-stone-700 dark:text-stone-200 cursor-pointer w-fit">

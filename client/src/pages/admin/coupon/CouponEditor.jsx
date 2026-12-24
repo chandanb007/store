@@ -5,7 +5,7 @@ import { CustomerPicker } from "./CustomerPicker.jsx";
 import { TYPES, changesOnly, emptyForm, formFromCoupon, toPayload, validateForm } from "./couponForm.js";
 
 const inputClass =
-  "w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm font-normal text-stone-900 dark:text-stone-100 placeholder:text-stone-400 outline-none focus:ring-2 focus:ring-gold-500/30 focus:border-gold-500 disabled:bg-stone-100 dark:disabled:bg-stone-800 disabled:cursor-not-allowed";
+  "w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm font-normal text-stone-900 dark:text-stone-100 placeholder:text-stone-500 outline-none focus:ring-2 focus:ring-gold-500/30 focus:border-gold-500 disabled:bg-stone-100 dark:disabled:bg-stone-800 disabled:cursor-not-allowed";
 const sectionClass = "grid sm:grid-cols-2 gap-4 pt-5 border-t border-stone-200 dark:border-stone-800";
 
 const Field = ({ label, hint, error, children, className = "" }) => (
@@ -122,7 +122,7 @@ export const CouponEditor = ({ couponId, onClose, onSaved }) => {
           <h2 id="coupon-title" className="font-serif text-lg font-bold text-stone-900 dark:text-white break-all">
             {couponId ? `Edit ${coupon?.code ?? "coupon"}` : "New coupon"}
           </h2>
-          <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="p-1.5 rounded-full text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer">
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="p-1.5 rounded-full text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>

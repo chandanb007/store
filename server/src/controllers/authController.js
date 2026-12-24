@@ -40,6 +40,11 @@ const updateMe = async (req, res, next) => {
   }
 };
 
+const setPhoto = async (req, res) =>
+  success(res, "Your photo has been saved.", await authService.setPhoto(req.user.userId, req.file));
+const removePhoto = async (req, res) =>
+  success(res, "Your photo has been removed.", await authService.removePhoto(req.user.userId));
+
 const changePassword = async (req, res, next) => {
   try {
     const result = await authService.changePassword(req.user.userId, req.body);
@@ -72,6 +77,8 @@ module.exports = {
   resetPassword,
     changePassword,
     updateMe,
+    setPhoto,
+    removePhoto,
     login,
     register,
     me

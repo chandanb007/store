@@ -1,9 +1,11 @@
 import React,{ useCallback,useEffect,useState } from 'react';
-import { Link,useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { AdminLink as Link } from '../components/AdminLink.jsx';
 import {
   RefreshCw,
   Clock,
   PackageCheck,
+  Undo2,
   Package,
   Truck,
   AlertTriangle,
@@ -18,6 +20,7 @@ import {
   Loader2,
   CalendarRange,
 } from 'lucide-react';
+import { Avatar } from '../components/Avatar.jsx';
 import { useApp } from '../contexts/AppContext.jsx';
 import * as dashboardService from '../services/admin/dashboardService.js';
 import {
@@ -76,14 +79,14 @@ const Task = ({ icon: Icon,count,label,detail,to,tone = "warn" }) => {
     <Link
       to={to}
       className={`group flex items-start gap-3 p-3.5 rounded-xl border transition ${clear
-        ? "border-stone-200/70 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700"
+        ? "border-stone-200 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700"
         : tone === "bad"
           ? "border-red-200 bg-red-50/60 dark:border-red-900/60 dark:bg-red-950/20 hover:border-red-300"
           : "border-amber-200 bg-amber-50/60 dark:border-amber-900/50 dark:bg-amber-950/20 hover:border-amber-300"
         }`}
     >
       <span className={`p-2 rounded-lg shrink-0 ${clear
-        ? "bg-stone-100 text-stone-400 dark:bg-stone-800"
+        ? "bg-stone-100 text-stone-500 dark:text-stone-400 dark:bg-stone-800"
         : tone === "bad"
           ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
           : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
@@ -92,10 +95,10 @@ const Task = ({ icon: Icon,count,label,detail,to,tone = "warn" }) => {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className={`text-xl font-bold tabular-nums ${!count ? "text-stone-400" : "text-stone-900 dark:text-stone-100"}`}>{num(count)}</span>
+          <span className={`text-xl font-bold tabular-nums ${!count ? "text-stone-500 dark:text-stone-400" : "text-stone-900 dark:text-stone-100"}`}>{num(count)}</span>
           <span className="text-xs font-semibold text-stone-700 dark:text-stone-200 truncate">{label}</span>
         </span>
-        <span className="block text-[11px] text-stone-500 dark:text-stone-400 truncate">
+        <span className="block text-xs text-stone-500 dark:text-stone-400 truncate">
           {!count ? <span className="inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 text-emerald-600" /> All clear</span> : detail}
         </span>
       </span>
@@ -148,14 +151,14 @@ const GoalCard = ({ goal,onSaved }) => {
       title={`${monthName} goal`}
       description="Sales this calendar month, whatever range is picked above."
       actions={!editing && (
-        <button type="button" onClick={startEdit} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800">
+        <button type="button" onClick={startEdit} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800">
           <Pencil className="w-3 h-3" /> {goal.target ? "Edit" : "Set goal"}
         </button>
       )}
     >
       {editing ? (
         <form onSubmit={save} className="space-y-3">
-          <label htmlFor="goal-input" className="block text-xs font-semibold text-stone-600 dark:text-stone-300">Monthly sales goal (₹)</label>
+          <label htmlFor="goal-input" className="block text-xs font-semibold text-stone-600 dark:text-stone-300 capitalize">Monthly sales goal (₹)</label>
           <input
             id="goal-input"
             autoFocus
@@ -176,7 +179,7 @@ const GoalCard = ({ goal,onSaved }) => {
         <div className="space-y-3">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-2xl font-bold tabular-nums text-stone-900 dark:text-stone-100">{money(goal.revenue)}</span>
-            <span className="text-xs text-stone-500">of {money(goal.target)}</span>
+            <span className="text-xs text-stone-500 dark:text-stone-400">of {money(goal.target)}</span>
           </div>
           <div
             className="relative h-3 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden"
@@ -190,21 +193,21 @@ const GoalCard = ({ goal,onSaved }) => {
             <div className="absolute inset-y-0 left-0 rounded-full opacity-30" style={{ width: `${Math.min(projected,100)}%`,background: "var(--series-1)" }} />
             <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(progress,100)}%`,background: "var(--series-1)" }} />
           </div>
-          <div className="flex justify-between text-[11px] text-stone-500">
+          <div className="flex justify-between text-xs text-stone-500 dark:text-stone-400">
             <span><strong className="text-stone-800 dark:text-stone-200">{progress}%</strong> reached</span>
             <span>{goal.daysLeft} day{goal.daysLeft === 1 ? "" : "s"} left</span>
           </div>
           <dl className="grid grid-cols-2 gap-3 pt-2 border-t border-stone-100 dark:border-stone-800 text-xs">
             <div>
-              <dt className="text-stone-400">Projected month-end</dt>
-              <dd className="font-semibold tabular-nums text-stone-800 dark:text-stone-200">{money(goal.projected)} <span className="font-normal text-stone-400">({projected}%)</span></dd>
+              <dt className="text-stone-500 dark:text-stone-400">Projected month-end</dt>
+              <dd className="font-semibold tabular-nums text-stone-800 dark:text-stone-200">{money(goal.projected)} <span className="font-normal text-stone-500 dark:text-stone-400">({projected}%)</span></dd>
             </div>
             <div>
-              <dt className="text-stone-400">{reached ? "Status" : "Needed per day"}</dt>
+              <dt className="text-stone-500 dark:text-stone-400">{reached ? "Status" : "Needed per day"}</dt>
               <dd className="font-semibold tabular-nums text-stone-800 dark:text-stone-200">{reached ? "Goal reached" : money(goal.neededPerDay)}</dd>
             </div>
           </dl>
-          <p className={`flex items-center gap-1.5 text-[11px] font-semibold ${reached || onTrack ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
+          <p className={`flex items-center gap-1.5 text-xs font-semibold ${reached || onTrack ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
             {reached || onTrack ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
             {reached ? "Goal reached this month." : onTrack ? "On track at the current pace." : "Behind pace for this month."}
           </p>
@@ -212,7 +215,7 @@ const GoalCard = ({ goal,onSaved }) => {
       ) : (
         <div className="text-center py-6 space-y-3">
           <Target className="w-8 h-8 mx-auto text-stone-300" />
-          <p className="text-xs text-stone-500">
+          <p className="text-xs text-stone-500 dark:text-stone-400">
             {money(goal.revenue)} sold so far this month. Set a goal to track progress here and in the sidebar.
           </p>
           <button type="button" onClick={startEdit} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-gold-500 hover:bg-gold-600 text-stone-950">Set a monthly goal</button>
@@ -288,12 +291,12 @@ export const AdminDashboard = () => {
       <VizStyle />
 
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-gold-500/25 pb-5">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 ">
         <div>
           <p className="text-xs text-stone-500 dark:text-stone-400">
             {greeting()}{currentUser?.firstName ? `, ${currentUser.firstName}` : ""} · {now.toLocaleDateString("en-IN",{ weekday: "long",day: "numeric",month: "long" })}
           </p>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100">Stats Overview</h1>
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100">Stats Overview</h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">{rangeText}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -305,7 +308,7 @@ export const AdminDashboard = () => {
                 role="radio"
                 aria-checked={range === key}
                 onClick={() => setRange(key)}
-                className={`px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${range === key ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "text-stone-500 hover:bg-stone-50 dark:hover:bg-stone-800"}`}
+                className={`px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${range === key ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800"}`}
               >
                 {label}
               </button>
@@ -343,9 +346,9 @@ export const AdminDashboard = () => {
       {data && (
         <div className={`space-y-6 transition-opacity ${loading ? "opacity-60" : ""}`}>
           {noSales && (
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/60 text-sm text-stone-600 dark:text-stone-300">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 text-sm text-stone-600 dark:text-stone-300">
               <span className="flex items-center gap-2">
-                <CalendarRange className="w-4 h-4 text-stone-400" />
+                <CalendarRange className="w-4 h-4 text-stone-500 dark:text-stone-400" />
                 No orders in this period.{data.lastOrderAt ? ` The most recent order came in on ${shortDate(data.lastOrderAt)}.` : " No orders have been placed yet."}
               </span>
               {data.lastOrderAt && range !== "12m" && (
@@ -406,8 +409,9 @@ export const AdminDashboard = () => {
               <Task icon={Package} count={a.toShip.orders} label="To ship" detail={`Processing · ${money(a.toShip.value)}`} to="/admin/orders?status=PROCESSING" />
               <Task icon={Truck} count={a.inTransit.orders} label="In transit" detail={`Shipped · ${money(a.inTransit.value)}`} to="/admin/orders?status=SHIPPED" tone="info" />
               <Task icon={AlertTriangle} count={a.overdue} label="Overdue" detail={`Not shipped after ${a.overdueDays} days`} to="/admin/reports?report=operations" tone="bad" />
-              <Task icon={CreditCard} count={a.failedPayments} label="Failed payments" detail="Open orders with a failed payment" to="/admin/orders?paymentStatus=FAILED" tone="bad" />
+              <Task icon={CreditCard} count={a.failedRefunds} label="Failed refunds" detail="Online refunds that didn't go through" to="/admin/orders?paymentStatus=REFUND_FAILED" tone="bad" />
               <Task icon={Banknote} count={a.codToCollect.orders} label="Cash to collect" detail={`COD in transit · ${money(a.codToCollect.value)}`} to="/admin/orders?status=SHIPPED&paymentMethod=COD" />
+              <Task icon={Undo2} count={a.returns} label="Returns" detail="To answer or refund" to="/admin/returns" />
               <Task
                 icon={a.outOfStock ? PackageX : Boxes}
                 count={a.outOfStock + a.lowStock}
@@ -456,7 +460,7 @@ export const AdminDashboard = () => {
             <Section
               title="Best sellers"
               description="Top 5 products by item sales in this period."
-              actions={<Link to="/admin/reports?report=products" className="text-[11px] font-semibold text-gold-700 dark:text-gold-400 hover:underline">Product report →</Link>}
+              actions={<Link to="/admin/reports?report=products" className="text-xs font-semibold text-gold-700 dark:text-gold-400 hover:underline">Product report →</Link>}
             >
               <BarList
                 rows={data.topProducts}
@@ -470,7 +474,7 @@ export const AdminDashboard = () => {
             <Section
               title="Low and out of stock"
               description={`Enabled variants with ${a.lowStockLevel} or fewer left, lowest first.`}
-              actions={<Link to="/admin/products" className="text-[11px] font-semibold text-gold-700 dark:text-gold-400 hover:underline">Manage inventory →</Link>}
+              actions={<Link to="/admin/products" className="text-xs font-semibold text-gold-700 dark:text-gold-400 hover:underline">Manage inventory →</Link>}
             >
               {data.stockAlerts.length ? (
                 <ul className="divide-y divide-stone-100 dark:divide-stone-800">
@@ -478,7 +482,7 @@ export const AdminDashboard = () => {
                     <li key={v.variantId} className="flex items-center justify-between gap-3 py-2 text-xs">
                       <span className="min-w-0">
                         <span className="block truncate font-medium text-stone-800 dark:text-stone-200">{v.title}</span>
-                        <span className="font-mono text-[10px] text-stone-400">{v.sku}</span>
+                        <span className="font-mono text-xs text-stone-500 dark:text-stone-400">{v.sku}</span>
                       </span>
                       <span className="flex items-center gap-3 shrink-0">
                         <span className="tabular-nums font-semibold text-stone-900 dark:text-stone-100">{num(v.qty)} left</span>
@@ -499,13 +503,13 @@ export const AdminDashboard = () => {
               <Section
                 title="Latest orders"
                 description="The 8 most recent orders, any date. Click one to open it."
-                actions={<Link to="/admin/orders" className="text-[11px] font-semibold text-gold-700 dark:text-gold-400 hover:underline">All orders →</Link>}
+                actions={<Link to="/admin/orders" className="text-xs font-semibold text-gold-700 dark:text-gold-400 hover:underline">All orders →</Link>}
               >
                 {data.recentOrders.length ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
                       <thead>
-                        <tr className="text-left text-[10px] uppercase tracking-wider text-stone-400 border-b border-stone-100 dark:border-stone-800">
+                        <tr className="text-left text-xs font-semibold text-stone-500 dark:text-stone-400 border-b border-stone-100 dark:border-stone-800">
                           <th className="py-2 pr-3 font-semibold">Order</th>
                           <th className="py-2 pr-3 font-semibold">Customer</th>
                           <th className="py-2 pr-3 font-semibold">Placed</th>
@@ -521,16 +525,16 @@ export const AdminDashboard = () => {
                               <Link to={`/admin/orders?order=${o.id}`} className="font-mono font-semibold text-gold-700 dark:text-gold-400 hover:underline">
                                 {o.orderNumber ?? `#${o.id}`}
                               </Link>
-                              <span className="block text-[10px] text-stone-400">{o.items} item{o.items === 1 ? "" : "s"}</span>
+                              <span className="block text-xs text-stone-500 dark:text-stone-400">{o.items} item{o.items === 1 ? "" : "s"}</span>
                             </td>
                             <td className="py-2.5 pr-3 text-stone-700 dark:text-stone-200">
                               {o.fullName}
-                              <span className="block text-[10px] text-stone-400">{o.city}</span>
+                              <span className="block text-xs text-stone-500 dark:text-stone-400">{o.city}</span>
                             </td>
-                            <td className="py-2.5 pr-3 text-stone-500 whitespace-nowrap">{dateTime(o.createdAt)}</td>
-                            <td className="py-2.5 pr-3 text-stone-500">
+                            <td className="py-2.5 pr-3 text-stone-500 dark:text-stone-400 whitespace-nowrap">{dateTime(o.createdAt)}</td>
+                            <td className="py-2.5 pr-3 text-stone-500 dark:text-stone-400">
                               {PAYMENT_LABELS[o.paymentMethod] ?? "-"}
-                              {o.paymentStatus && <span className="block text-[10px]">{formatStatus(o.paymentStatus)}</span>}
+                              {o.paymentStatus && <span className="block text-xs">{formatStatus(o.paymentStatus)}</span>}
                             </td>
                             <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-stone-900 dark:text-stone-100">{money(o.grandTotal)}</td>
                             <td className="py-2.5"><StatusBadge status={o.status} /></td>
@@ -548,24 +552,22 @@ export const AdminDashboard = () => {
               <Section
                 title="Newest customers"
                 description={`${num(data.totals.customers)} customers in total.`}
-                actions={<Link to="/admin/customers" className="text-[11px] font-semibold text-gold-700 dark:text-gold-400 hover:underline">All customers →</Link>}
+                actions={<Link to="/admin/customers" className="text-xs font-semibold text-gold-700 dark:text-gold-400 hover:underline capitalize">All customers →</Link>}
               >
                 {data.recentCustomers.length ? (
                   <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                     {data.recentCustomers.map((c) => (
                       <li key={c.id}>
                         <Link to={`/admin/customers?customer=${c.id}`} className="flex items-center gap-3 py-2 group">
-                          <span className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-[11px] font-bold text-stone-600 dark:text-stone-300 shrink-0">
-                            {(c.firstName?.[0] ?? "") + (c.lastName?.[0] ?? "")}
-                          </span>
+                          <Avatar photo={c.photo} />
                           <span className="min-w-0 flex-1">
-                            <span className="block text-xs font-semibold text-stone-800 dark:text-stone-200 truncate group-hover:underline">
+                            <span className="block text-xs font-semibold text-stone-800 dark:text-stone-200 truncate group-hover:underline capitalize">
                               {[c.firstName,c.lastName].filter(Boolean).join(" ")}
-                              {!c.isEnabled && <span className="ml-1.5 text-[10px] font-semibold text-red-600">Blocked</span>}
+                              {!c.isEnabled && <span className="ml-1.5 text-xs font-semibold text-red-600">Blocked</span>}
                             </span>
-                            <span className="block text-[10px] text-stone-400 truncate">{c.email}</span>
+                            <span className="block text-xs text-stone-500 dark:text-stone-400 truncate">{c.email}</span>
                           </span>
-                          <span className="text-right text-[10px] text-stone-400 shrink-0">
+                          <span className="text-right text-xs text-stone-500 dark:text-stone-400 shrink-0">
                             <span className="block">{shortDate(c.createdAt)}</span>
                             <span className="block">{num(c.orders)} order{c.orders === 1 ? "" : "s"}</span>
                           </span>

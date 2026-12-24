@@ -42,11 +42,11 @@ const TemplateList = ({ label, templates, selected, onSelect }) => (
           >
             <span className="flex items-center justify-between gap-2">
               <span className="truncate">{t.name}</span>
-              <span className={`shrink-0 text-[10px] font-bold uppercase ${t.enabled ? "text-emerald-600" : "text-stone-400"}`}>
+              <span className={`shrink-0 text-xs font-semibold ${t.enabled ? "text-emerald-700 dark:text-emerald-400" : "text-stone-500 dark:text-stone-400"}`}>
                 {t.enabled ? "On" : "Off"}
               </span>
             </span>
-            {t.customized && <span className="block text-[11px] text-stone-500 dark:text-stone-400 font-normal">Edited wording</span>}
+            {t.customized && <span className="block text-xs text-stone-500 dark:text-stone-400 font-normal">Edited wording</span>}
           </button>
         </li>
       ))}
@@ -89,6 +89,7 @@ export const Notifications = () => {
   const template = templates.find((t) => t.key === selected);
   const provider = data?.provider;
   const labelFor = ({ kind, channel }) => {
+    if (kind === "staffInvite") return "Staff invitation";
     const key = kind.replace(/^test:/, "");
     const name = (channel === "sms" ? data.sms.templates : templates).find((t) => t.key === key)?.name ?? key;
     return kind.startsWith("test:") ? `Test: ${name}` : name;
@@ -98,14 +99,14 @@ export const Notifications = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-serif text-xl font-bold text-stone-900 dark:text-white flex items-center gap-2">
-            <BellRing className="w-5 h-5 text-gold-600" /> Notifications
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+            <BellRing className="w-5 h-5 text-gold-700 dark:text-gold-400" /> Notifications
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400">
             The emails and SMS customers get from your store.
           </p>
         </div>
-        <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 hover:text-gold-600 cursor-pointer">
+        <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:text-gold-700 cursor-pointer">
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
         </button>
       </div>
@@ -130,7 +131,7 @@ export const Notifications = () => {
             className={`px-4 py-2 -mb-px border-b-2 text-sm font-semibold whitespace-nowrap cursor-pointer ${
               tab === t.key
                 ? "border-gold-500 text-stone-900 dark:text-white"
-                : "border-transparent text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
+                : "border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200"
             }`}
           >
             {t.label}
@@ -142,7 +143,7 @@ export const Notifications = () => {
       </div>
 
       {error && <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 text-red-700 text-sm border border-red-200">{error}</div>}
-      {!data && !error && <p className="py-10 text-center text-sm text-stone-500">Loading...</p>}
+      {!data && !error && <p className="py-10 text-center text-sm text-stone-500 dark:text-stone-400">Loading...</p>}
 
       {data && tab === "templates" && (
         <div className="grid lg:grid-cols-[240px_minmax(0,1fr)] gap-4 items-start">
@@ -182,7 +183,7 @@ export const Notifications = () => {
           </p>
           <table className="w-full text-sm mt-2">
             <thead>
-              <tr className="text-left text-xs uppercase tracking-wider text-stone-500 dark:text-stone-400">
+              <tr className="text-left text-xs font-semibold text-stone-500 dark:text-stone-400">
                 <th className="px-4 py-2 font-semibold">When</th>
                 <th className="px-4 py-2 font-semibold">Type</th>
                 <th className="px-4 py-2 font-semibold">Message</th>
@@ -192,7 +193,7 @@ export const Notifications = () => {
             </thead>
             <tbody className="divide-y divide-stone-200 dark:divide-stone-800 text-stone-700 dark:text-stone-300">
               {data.activity.length === 0 && (
-                <tr><td colSpan={5} className="px-4 py-10 text-center text-stone-500">Nothing since the server started.</td></tr>
+                <tr><td colSpan={5} className="px-4 py-10 text-center text-stone-500 dark:text-stone-400">Nothing since the server started.</td></tr>
               )}
               {data.activity.map((a, i) => (
                 <tr key={`${a.at}-${i}`} className="align-top">

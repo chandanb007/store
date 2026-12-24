@@ -1,7 +1,10 @@
+const { countFailed } = require("./payments/refunds.js");
 const fs = require("fs/promises");
 const path = require("path");
 const prisma = require("../config/prisma.js");
+const { buildMediaUrl } = require("../helpers/urlHelper.js");
 const AppError = require("../utils/appError.js");
+const inTurn = require("../helpers/oneAtATime.js")();
 
 /*
  * Admin Stats Overview. Uses the same rules as the Reports Hub:
@@ -45,7 +48,7 @@ const isSale = (order) => order.status !== "CANCELLED";
 
 // Current period up to now, and the same length of time just before it.
 const resolveRange = (key = "30d", now = new Date()) => {
-  const config = RANGES[key];
+  const config = Object.hasOwn(RANGES, key) ? RANGES[key] : null;
   if (!config) throw new AppError(`range must be one of: ${Object.keys(RANGES).join(", ")}.`, 400);
   const today = startOfDay(now);
   let from;
@@ -99,7 +102,7 @@ const emptyTrend = (range) => {
 
 /* ------------------------------------------------------------- Monthly goal */
 
-const readGoals = async () => {
+const readGoals = () => inTurn(async () => {
   try {
     const goals = JSON.parse(await fs.readFile(GOALS_FILE, "utf8"));
     const target = Number(goals.monthlyTarget);
@@ -108,7 +111,7 @@ const readGoals = async () => {
     if (error.code !== "ENOENT") console.error("goals.json unreadable:", error.message);
     return { monthlyTarget: null };
   }
-};
+});
 
 const saveGoals = async ({ monthlyTarget } = {}) => {
   let target = null;
@@ -118,10 +121,12 @@ const saveGoals = async ({ monthlyTarget } = {}) => {
       throw new AppError("The monthly goal must be a whole number of rupees above 0.", 400);
     }
   }
-  await fs.mkdir(path.dirname(GOALS_FILE), { recursive: true });
-  const temp = `${GOALS_FILE}.${process.pid}.tmp`;
-  await fs.writeFile(temp, JSON.stringify({ monthlyTarget: target }, null, 2));
-  await fs.rename(temp, GOALS_FILE);
+  await inTurn(async () => {
+    await fs.mkdir(path.dirname(GOALS_FILE), { recursive: true });
+    const temp = `${GOALS_FILE}.${process.pid}.tmp`;
+    await fs.writeFile(temp, JSON.stringify({ monthlyTarget: target }, null, 2));
+    await fs.rename(temp, GOALS_FILE);
+  });
   return getGoalProgress();
 };
 
@@ -170,7 +175,7 @@ const getOverview = async (query = {}) => {
 
   const [
     current, previous, items, prevItems, newCustomers, prevNewCustomers,
-    openCounts, overdue, failedPayments, codToCollect,
+    openCounts, overdue, failedRefunds, codToCollect,
     stockVariants, recentOrders, recentCustomers, goal, totals, lastOrder,
   ] = await Promise.all([
     prisma.order.findMany({ where: { createdAt: { gte: range.from, lt: range.end } }, select: orderSelect }),
@@ -190,7 +195,7 @@ const getOverview = async (query = {}) => {
     prisma.user.count({ where: { role: "CUSTOMER", createdAt: { gte: range.prevFrom, lt: range.prevEnd } } }),
     prisma.order.groupBy({ by: ["status"], where: { status: { in: OPEN_STATUSES } }, _count: true, _sum: { grandTotal: true } }),
     prisma.order.count({ where: { status: { in: ["PENDING", "PAID", "PROCESSING"] }, createdAt: { lt: overdueBefore } } }),
-    prisma.order.count({ where: { status: { not: "CANCELLED" }, payment: { paymentStatus: "FAILED" } } }),
+    countFailed(),
     prisma.order.aggregate({
       where: { status: "SHIPPED", payment: { paymentMethod: "COD", paymentStatus: "PENDING" } },
       _count: true,
@@ -214,12 +219,13 @@ const getOverview = async (query = {}) => {
       where: { role: "CUSTOMER" },
       orderBy: { createdAt: "desc" },
       take: 5,
-      select: { id: true, firstName: true, lastName: true, email: true, createdAt: true, isEnabled: true, _count: { select: { orders: true } } },
+      select: { id: true, firstName: true, lastName: true, email: true, photo: true, createdAt: true, isEnabled: true, _count: { select: { orders: true } } },
     }),
     getGoalProgress(now),
     Promise.all([
       prisma.user.count({ where: { role: "CUSTOMER" } }),
       prisma.product.count({ where: { deletedAt: null } }),
+      prisma.returnRequest.count({ where: { status: { in: ["REQUESTED", "RECEIVED"] } } }),
     ]),
     prisma.order.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
@@ -313,7 +319,8 @@ const getOverview = async (query = {}) => {
       inTransit: open.SHIPPED,
       overdue,
       overdueDays: OVERDUE_DAYS,
-      failedPayments,
+      failedRefunds,
+      returns: totals[2],
       codToCollect: { orders: codToCollect._count, value: codToCollect._sum.grandTotal ?? 0 },
       outOfStock: outOfStock.length,
       lowStock: stockVariants.length - outOfStock.length,
@@ -332,7 +339,7 @@ const getOverview = async (query = {}) => {
       paymentMethod: payment?.paymentMethod ?? null,
       paymentStatus: payment?.paymentStatus ?? null,
     })),
-    recentCustomers: recentCustomers.map(({ _count, ...user }) => ({ ...user, orders: _count.orders })),
+    recentCustomers: recentCustomers.map(({ _count, ...user }) => ({ ...user, photo: buildMediaUrl(user.photo), orders: _count.orders })),
     totals: { customers: totals[0], products: totals[1] },
     lastOrderAt: lastOrder?.createdAt ?? null,
   };

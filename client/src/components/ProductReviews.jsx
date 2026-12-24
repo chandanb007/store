@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Loader2, Star } from "lucide-react";
 import { useApp } from "../contexts/AppContext.jsx";
 import * as reviewService from "../services/public/reviewService.js";
+import { Avatar } from "./Avatar.jsx";
 import { Stars } from "./Stars.jsx";
 
 const MAX_COMMENT = 1000;
@@ -10,7 +11,7 @@ const LABELS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
 
 const day = (date) => new Date(date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const plural = (n) => `${n} review${n === 1 ? "" : "s"}`;
-const secondary = "px-4 py-2.5 rounded-lg border border-stone-300 dark:border-stone-700 text-sm font-semibold text-stone-700 dark:text-stone-200 cursor-pointer disabled:opacity-60";
+const secondary = "btn-outline";
 const card = "rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5";
 
 const ReviewForm = ({ review, onSave, onCancel }) => {
@@ -45,7 +46,7 @@ const ReviewForm = ({ review, onSave, onCancel }) => {
           <span className="ml-2 text-sm text-stone-600 dark:text-stone-300">{LABELS[rating]}</span>
         </div>
       </fieldset>
-      <label className="block text-sm text-stone-600 dark:text-stone-300">
+      <label className="block text-sm text-stone-600 dark:text-stone-300 capitalize">
         Your review (optional)
         <textarea
           rows={4}
@@ -58,7 +59,7 @@ const ReviewForm = ({ review, onSave, onCancel }) => {
       </label>
       {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       <div className="flex gap-3">
-        <button type="submit" disabled={saving} className="px-4 py-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-sm font-bold cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+        <button type="submit" disabled={saving} className="btn-primary">
           {saving ? "Saving…" : "Save review"}
         </button>
         {onCancel && <button type="button" onClick={onCancel} className={secondary}>Cancel</button>}
@@ -154,7 +155,7 @@ export const ProductReviews = ({ productId, onSummary }) => {
     <section id="reviews" ref={section} className="scroll-mt-28 space-y-5">
       <h2 className="font-serif text-xl font-bold text-stone-900 dark:text-stone-100">Customer reviews</h2>
 
-      {status === "loading" && <p role="status" className="flex items-center gap-2 text-sm text-stone-500"><Loader2 className="w-4 h-4 animate-spin" /> Loading reviews…</p>}
+      {status === "loading" && <p role="status" className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400"><Loader2 className="w-4 h-4 animate-spin" /> Loading reviews…</p>}
       {status === "error" && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           We couldn't load the reviews. <button type="button" onClick={load} className="underline font-semibold cursor-pointer">Try again</button>
@@ -226,8 +227,9 @@ export const ProductReviews = ({ productId, onSummary }) => {
                 {others.map((r) => (
                   <li key={r.id} className="py-4 space-y-2">
                     <div className="flex flex-wrap items-center gap-3">
+                      <Avatar photo={r.photo} />
+                      <span className="text-sm font-semibold text-stone-900 dark:text-stone-100 capitalize">{r.author}</span>
                       <Stars rating={r.rating} />
-                      <span className="text-sm font-semibold text-stone-900 dark:text-stone-100">{r.author}</span>
                       <span className="text-sm text-stone-500 dark:text-stone-400">{day(r.createdAt)}</span>
                     </div>
                     {r.comment && <p className="text-sm leading-relaxed whitespace-pre-line break-words text-stone-700 dark:text-stone-300">{r.comment}</p>}

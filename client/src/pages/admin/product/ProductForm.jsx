@@ -8,7 +8,7 @@ import { hintClass, inputClass, labelClass, panelClass, primaryButton, secondary
 import { FieldError, OptionsEditor, errorProps } from "./OptionsEditor.jsx";
 import { PhotoPicker } from "./PhotoPicker.jsx";
 import { newOption, removeOption } from "./options.js";
-import { emptyForm, findErrors, formFrom, removedRows, rupees, toFormData, variantName } from "./productData.js";
+import { GST_RATES, emptyForm, findErrors, formFrom, removedRows, rupees, toFormData, variantName } from "./productData.js";
 
 const LIST = "/admin/products";
 const DRAFT = "admin_product_draft";
@@ -81,7 +81,7 @@ const CategoryField = ({ value, onChange, errors }) => {
         <div className="flex gap-2">
           <select {...errorProps("category", errors)} value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
             <option value="">Choose a category</option>
-            {options.map((c) => <option key={c.id} value={c.id}>{c.name}{c.deletedAt ? " (deleted)" : c.status ? "" : " (hidden)"}</option>)}
+            {options.map((c) => <option className="capitalize" key={c.id} value={c.id}>{c.name}{c.deletedAt ? " (deleted)" : c.status ? "" : " (hidden)"}</option>)}
           </select>
           <button type="button" onClick={() => setAdding("")} className={`${secondaryButton} shrink-0`}><Plus className="w-4 h-4" /> New</button>
         </div>
@@ -186,7 +186,7 @@ export const ProductForm = () => {
   if (!form) {
     return (
       <div className="space-y-4 text-sm text-stone-600 dark:text-stone-300">
-        <Link to={back} className="inline-flex items-center gap-1.5 font-semibold"><ArrowLeft className="w-4 h-4" /> All products</Link>
+        <Link to={back} className="inline-flex items-center gap-1.5 font-semibold capitalize"><ArrowLeft className="w-4 h-4" /> All products</Link>
         <p role={problem ? "alert" : "status"}>{problem || "Loading…"}</p>
       </div>
     );
@@ -273,8 +273,8 @@ export const ProductForm = () => {
       onKeyDown={(e) => e.key === "Enter" && e.target.tagName === "INPUT" && e.preventDefault()}
       className="max-w-4xl space-y-4"
     >
-      <Link to={back} className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-700 dark:text-stone-300"><ArrowLeft className="w-4 h-4" /> All products</Link>
-      <h1 className="font-serif text-2xl font-bold text-stone-900 dark:text-stone-100 break-words">{product ? product.title : copyId ? "Copy a product" : "Add a product"}</h1>
+      <Link to={back} className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-700 dark:text-stone-300 capitalize"><ArrowLeft className="w-4 h-4" /> All products</Link>
+      <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 break-words">{product ? product.title : copyId ? "Copy a product" : "Add a product"}</h1>
       {restored && (
         <p role="status" className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sm text-sky-900 dark:text-sky-200">
           This is what you were typing last time. Photos need to be added again.{" "}
@@ -329,7 +329,7 @@ export const ProductForm = () => {
         {hasOptions && <OptionsEditor {...{ form, change, names, errors }} />}
       </Section>
 
-      <details className={`${panelClass} p-4 sm:p-5`}>
+      <details open={errors.hsnCode ? true : undefined} className={`${panelClass} p-4 sm:p-5`}>
         <summary className="text-base font-semibold text-stone-900 dark:text-stone-100 cursor-pointer">More details (optional)</summary>
         <div className="grid sm:grid-cols-3 gap-4 mt-4">
           {[["material", "Material", "e.g. Cotton"], ["style", "Style", "e.g. Modern"]].map(([field, label, example]) => (
@@ -338,6 +338,18 @@ export const ProductForm = () => {
               <input id={field} value={shared(field) ?? ""} maxLength={100} placeholder={shared(field) === null ? "Different for each option" : example} onChange={(e) => change((f) => ({ ...f, rows: f.rows.map((r) => ({ ...r, [field]: e.target.value })) }))} className={inputClass} />
             </div>
           ))}
+          <div>
+            <label htmlFor="hsnCode" className={labelClass}>HSN code</label>
+            <input {...errorProps("hsnCode", errors)} inputMode="numeric" value={form.hsnCode} maxLength={8} placeholder="Same as its category" onChange={(e) => change({ hsnCode: e.target.value })} className={`${inputClass} ${errors.hsnCode ? "border-red-500" : ""}`} />
+            <FieldError id="hsnCode" text={errors.hsnCode} />
+          </div>
+          <div>
+            <label htmlFor="gstRate" className={labelClass}>GST rate</label>
+            <select id="gstRate" value={form.gstRate} onChange={(e) => change({ gstRate: e.target.value })} className={inputClass}>
+              <option value="">Same as its category</option>
+              {GST_RATES.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}
+            </select>
+          </div>
           {single && (
             <div>
               <label htmlFor="sku" className={labelClass}>SKU (your product code)</label>

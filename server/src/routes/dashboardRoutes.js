@@ -1,10 +1,10 @@
 const express = require("express");
 const router = express.Router();
-const { auth, allowRoles } = require("../middleware/auth");
+const { auth, allowArea } = require("../middleware/auth");
 const dashboardController = require("../controllers/dashboardController");
 
-// Admin only: these figures are the store's private sales data.
-router.use(auth, allowRoles("ADMIN"));
+// These figures are the store's private sales data.
+router.use(auth, allowArea("reports"));
 
 router.get("/", dashboardController.getOverview);
 router.get("/goal", dashboardController.getGoal);

@@ -88,7 +88,7 @@ export const AddressBook = () => {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-stone-100 dark:border-stone-800">
         <div>
           <h2 className="font-serif text-lg font-bold text-stone-900 dark:text-white">Saved addresses</h2>
-          <p className="text-xs text-stone-500">
+          <p className="text-xs text-stone-500 dark:text-stone-400">
             {addresses.length} of {MAX_ADDRESSES} saved. Your default address is picked first at checkout.
           </p>
         </div>
@@ -96,7 +96,7 @@ export const AddressBook = () => {
           <button
             type="button"
             onClick={() => setFormMode("new")}
-            className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-bold text-xs"
+            className="btn-primary"
           >
             <Plus className="w-3.5 h-3.5" /> New address
           </button>
@@ -104,7 +104,7 @@ export const AddressBook = () => {
       </div>
 
       {loading && (
-        <p className="flex items-center gap-2 text-sm text-stone-500 py-6">
+        <p className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400 py-6">
           <Loader2 className="w-4 h-4 animate-spin" /> Loading addresses…
         </p>
       )}
@@ -144,15 +144,15 @@ export const AddressBook = () => {
               <div key={address.id} className="p-4 rounded-xl border border-stone-200 dark:border-stone-700 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-stone-900 dark:text-stone-100">{addressName(address)}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                  <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-700 dark:text-stone-300 capitalize">
                     {address.label || ADDRESS_TYPE_LABEL[address.type] || address.type}
                   </span>
                   {address.isDefault && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Default</span>
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">Default</span>
                   )}
                 </div>
                 <p className="mt-1 text-stone-600 dark:text-stone-300">{addressLine(address)}</p>
-                <p className="text-stone-500 text-xs mt-0.5">Phone {address.mobile}</p>
+                <p className="text-stone-500 dark:text-stone-400 text-xs mt-0.5">Phone {address.mobile}</p>
                 <div className="flex flex-wrap gap-3 mt-2 text-xs font-semibold">
                   <button type="button" disabled={busyId === address.id} onClick={() => setFormMode(address.id)} className="inline-flex items-center gap-1 text-stone-600 dark:text-stone-300 hover:underline disabled:opacity-50">
                     <Pencil className="w-3 h-3" /> Edit
@@ -162,7 +162,7 @@ export const AddressBook = () => {
                       <Star className="w-3 h-3" /> Make default
                     </button>
                   )}
-                  <button type="button" disabled={busyId === address.id} onClick={() => remove(address)} className="inline-flex items-center gap-1 text-red-600 hover:underline disabled:opacity-50">
+                  <button type="button" disabled={busyId === address.id} onClick={() => remove(address)} className="inline-flex items-center gap-1 text-red-700 dark:text-red-400 hover:underline disabled:opacity-50">
                     <Trash2 className="w-3 h-3" /> Delete
                   </button>
                 </div>
@@ -173,11 +173,11 @@ export const AddressBook = () => {
           {addresses.length === 0 && formMode === null && (
             <div className="py-10 text-center space-y-3">
               <MapPin className="w-8 h-8 mx-auto text-stone-300" />
-              <p className="text-sm text-stone-500">You haven't saved an address yet.</p>
+              <p className="text-sm text-stone-500 dark:text-stone-400">You haven't saved an address yet.</p>
               <button
                 type="button"
                 onClick={() => setFormMode("new")}
-                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-bold text-xs"
+                className="btn-primary"
               >
                 <Plus className="w-3.5 h-3.5" /> Add an address
               </button>
@@ -185,7 +185,7 @@ export const AddressBook = () => {
           )}
 
           {!canAdd && formMode === null && (
-            <p className="text-[11px] text-stone-400">
+            <p className="text-xs text-stone-500 dark:text-stone-400">
               You've saved {MAX_ADDRESSES} addresses, the most allowed. Delete one to add another.
             </p>
           )}

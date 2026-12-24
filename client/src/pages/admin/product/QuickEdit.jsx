@@ -34,7 +34,7 @@ export const QuickEdit = ({ product, onSaved, onClose }) => {
 
   return (
     <form onSubmit={save} noValidate onKeyDown={(e) => e.key === "Escape" && onClose()} className="p-4 space-y-3 bg-stone-50 dark:bg-stone-950">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="text-sm text-left">
           <thead className="text-xs text-stone-600 dark:text-stone-300">
             <tr>{["Option", "Price (₹)", "Sale price", "Stock"].map((h) => <th key={h} className="pr-3 pb-1 font-semibold">{h}</th>)}</tr>

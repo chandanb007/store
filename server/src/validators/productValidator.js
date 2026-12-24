@@ -9,6 +9,9 @@ const productSchema = Joi.object({
   description: Joi.string().trim().max(5000).allow("").default("").label("Description"),
   categoryId: positiveId.required()
     .messages({ "*": "Choose a category." }),
+  // Left out: unchanged. Empty: the category's is used.
+  gstRate: Joi.number().allow(null, ""),
+  hsnCode: Joi.string().allow(null, ""),
   isEnabled: Joi.boolean().empty("").default(true)
     .messages({ "*": "Status must be active or inactive." }),
 })

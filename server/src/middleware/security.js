@@ -14,7 +14,11 @@ const securityHeaders = (req, res, next) => {
   // Over HTTPS, browsers must keep using HTTPS for this site.
   if (req.secure) res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   // Orders, addresses and profiles must not be kept by browsers or proxies.
-  if (req.path.startsWith("/api/")) res.setHeader("Cache-Control", "no-store");
+  if (req.path.startsWith("/api/")) {
+    res.setHeader("Cache-Control", "no-store");
+    // Search engines may read answers to draw the store's pages, not list them.
+    res.setHeader("X-Robots-Tag", "noindex");
+  }
   next();
 };
 

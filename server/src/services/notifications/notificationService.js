@@ -5,11 +5,14 @@ const AppError = require("../../utils/appError.js");
 const { queueMail, deliver, verifyProvider } = require("./mailer.js");
 const { recentActivity, record } = require("./deliveryQueue.js");
 const sms = require("./smsService.js");
-const { brandFrom, welcomeEmail, orderPlacedEmail, statusEmail, passwordResetEmail } = require("./templates.js");
+const { brandFrom, welcomeEmail, orderPlacedEmail, statusEmail, returnEmail, passwordResetEmail, staffInviteEmail } = require("./templates.js");
 const settings = require("./notificationSettings.js");
 const { getTheme } = require("../settingsService.js");
 const { trackingUrl } = require("../../helpers/trackingLink.js");
-const { getInvoice } = require("../invoiceService.js");
+const { getInvoice, getCreditNote, invoiceReady } = require("../invoiceService.js");
+const { company } = require("../businessService.js");
+const { returnNumber } = require("../../helpers/returnHelper.js");
+const { AREAS, areasOf } = require("../../helpers/permissions.js");
 
 /*
  * Customer emails, and the SMS that go with them (smsService.js). welcome(),
@@ -75,6 +78,7 @@ const loadOrder = async (where) => {
 };
 
 const invoiceAttachment = async (order) => {
+  if (!invoiceReady(order)) return []; // a GST invoice comes with the "shipped" email
   try {
     const { pdf, invoiceNumber } = await getInvoice(order.id, { role: "ADMIN" });
     return [{ filename: `Invoice-${invoiceNumber}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" }];
@@ -90,6 +94,7 @@ const render = async (event, data, copy) => {
   if (event === "welcome") return welcomeEmail(b, { ...data, links: links(), copy });
   if (event === "passwordReset") return passwordResetEmail(b, { ...data, links: links(), copy });
   if (event === "orderPlaced") return orderPlacedEmail(b, { ...data, links: links(data.order.orderNumber), copy });
+  if (event.startsWith("RETURN_")) return returnEmail(b, { ...data, event, links: links(data.order.orderNumber), copy });
   return statusEmail(b, { ...data, event, links: links(data.order.orderNumber), copy });
 };
 
@@ -124,6 +129,20 @@ const passwordReset = (userId, token, expiresInMinutes) =>
     return { to: user.email, ...(await render("passwordReset", { user, link: resetLink(token), expiresIn: minutes(expiresInMinutes) }, copy)) };
   });
 
+// Someone was given a staff account: a link to choose their password. Always
+// sent, like password resets. "welcome" makes the page greet them.
+const staffInviteLink = (token) => `${resetLink(token)}&welcome=1`;
+const staffInvite = (userId, token, days) =>
+  queueMail("staffInvite", async () => {
+    const user = await prisma.user.findUnique({ where: { id: Number(userId) }, select: { email: true, firstName: true, role: true, permissions: true } });
+    if (user?.role !== "STAFF") return null;
+    const areas = areasOf(user);
+    return {
+      to: user.email,
+      ...staffInviteEmail(await brand(), { user, link: staffInviteLink(token), days, areas: AREAS.filter((a) => areas.includes(a.key)).map((a) => a.label), links: links() }),
+    };
+  });
+
 const orderPlaced = (orderNumber) => {
   sms.orderSms("orderPlaced", { orderNumber }, `order:${orderNumber}`);
   queueMail("orderPlaced", async () => {
@@ -140,10 +159,10 @@ const orderPlaced = (orderNumber) => {
 const STATUS_EVENTS = ["PAID", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"];
 
 // Sent when an order moves to a status customers care about.
-const statusChanged = (orderId, status, { cancelledByCustomer = false } = {}) => {
+const statusChanged = (orderId, status, { cancelledByCustomer = false, unpaid = false } = {}) => {
   if (!STATUS_EVENTS.includes(status)) return;
-  const event = status === "CANCELLED" ? (cancelledByCustomer ? "CANCELLED_BY_CUSTOMER" : "CANCELLED_BY_STORE") : status;
-  sms.orderSms(event, { id: Number(orderId) }, orderKey(orderId));
+  const event = status === "CANCELLED" ? (unpaid ? "CANCELLED_UNPAID" : cancelledByCustomer ? "CANCELLED_BY_CUSTOMER" : "CANCELLED_BY_STORE") : status;
+  if (!unpaid) sms.orderSms(event, { id: Number(orderId) }, orderKey(orderId));
   queueMail(event, async () => {
     if (await emailOff()) return null;
     const order = await loadOrder({ id: Number(orderId) });
@@ -152,9 +171,45 @@ const statusChanged = (orderId, status, { cancelledByCustomer = false } = {}) =>
     if (order.status === "CANCELLED" && status !== "CANCELLED") return null;
     const copy = await settings.getTemplate(event);
     if (!copy.enabled) return skipped(event, order.user.email);
-    const attachments = status === "DELIVERED" ? await invoiceAttachment(order) : [];
+    const attachments = status === "DELIVERED" || (status === "SHIPPED" && order.sellerGstin) ? await invoiceAttachment(order) : [];
     return { to: order.user.email, ...(await render(event, { order, hasInvoice: attachments.length > 0 }, copy)), attachments };
   }, { key: orderKey(orderId) });
+};
+
+const REFUND_WAYS = { UPI: "UPI", BANK: "bank transfer", CASH: "cash", OTHER: "another way", RAZORPAY: "online payment, the way you paid" };
+
+// RETURN_REQUESTED, RETURN_APPROVED, RETURN_REJECTED or RETURN_REFUNDED
+const returnChanged = async (returnId, event) => {
+  const found = await prisma.returnRequest.findUnique({ where: { id: returnId }, include: { items: true } }).catch(() => null);
+  if (!found) return;
+  const number = returnNumber(returnId);
+  const key = orderKey(found.orderId);
+  if (event !== "RETURN_REQUESTED") {
+    sms.orderSms(event, { id: found.orderId }, key, { returnNumber: number, refundAmount: sms.smsRupees(found.refundAmount) });
+  }
+  queueMail(event, async () => {
+    if (await emailOff()) return null;
+    const order = await loadOrder({ id: found.orderId });
+    if (!order?.user?.email) return null;
+    const copy = await settings.getTemplate(event);
+    if (!copy.enabled) return skipped(event, order.user.email);
+    const seller = company();
+    const request = {
+      number, storeNote: found.storeNote, refundAmount: found.refundAmount, refundReference: found.refundReference,
+      refundMethod: REFUND_WAYS[found.refundMethod], sendTo: [seller.name, seller.address, seller.state].filter(Boolean).join("\n"),
+      items: found.items.map((item) => ({ qty: item.qty, title: order.items.find((line) => line.id === item.orderItemId)?.productTitle ?? "" })),
+    };
+    const attachments = [];
+    if (event === "RETURN_REFUNDED" && found.creditNoteNumber) {
+      try {
+        const { pdf, number: note } = await getCreditNote(returnId, { role: "ADMIN" });
+        attachments.push({ filename: `Credit-note-${note}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" });
+      } catch (error) {
+        console.warn(`[mail] credit note for return ${returnId} not attached: ${error.message}`);
+      }
+    }
+    return { to: order.user.email, ...(await render(event, { order, request, hasCreditNote: attachments.length > 0 }, copy)), attachments };
+  }, { key });
 };
 
 // ---------- the admin Notifications page ----------
@@ -182,6 +237,11 @@ const preview = async (event, template) => {
     order: sampleOrder(),
     user: { email: "asha.verma@example.com", firstName: "Asha" },
     hasInvoice: ["orderPlaced", "DELIVERED"].includes(event),
+    request: {
+      number: "RET00000012", storeNote: event === "RETURN_REJECTED" ? "The lamp shows signs of use." : "Please include the original box.",
+      refundAmount: 1149, refundMethod: "UPI", refundReference: "512345678901", sendTo: [company().name, company().address].filter(Boolean).join("\n"),
+      items: [{ qty: 1, title: "Brass Table Lamp" }],
+    },
     // A link that doesn't work, so a forwarded preview can't reset anything.
     link: `${storeUrl()}/reset-password#token=sample-link-for-preview`,
     expiresIn: minutes(30),
@@ -229,4 +289,4 @@ const overview = async () => ({
   activity: recentActivity(),
 });
 
-module.exports = { welcome, passwordReset, orderPlaced, statusChanged, preview, sendTest, testConnection, overview };
+module.exports = { welcome, passwordReset, staffInvite, staffInviteLink, orderPlaced, statusChanged, returnChanged, preview, sendTest, testConnection, overview };

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { login as authLogin, register as authRegister, getMe as authGetMe, updateMe as authUpdateMe } from "../services/authService";
+import { can } from "../helpers/access.js";
+import { login as authLogin, register as authRegister, getMe as authGetMe, updateMe as authUpdateMe, uploadMyPhoto, removeMyPhoto } from "../services/authService";
 import * as categoryService from "../services/categoryService.js";
 import * as productService from "../services/productService.js";
 import * as publicCategoryService from "../services/public/categoryService.js";
@@ -99,7 +100,7 @@ export const AppProvider = ({ children }) => {
   }, []);
   const [categories, setCategories] = useState([]);
   useEffect(() => {
-    if (currentUser?.role === 'ADMIN') {
+    if (can(currentUser, 'products')) {
       loadCategories();
     } else {
       loadPublicCategories();
@@ -144,11 +145,6 @@ export const AppProvider = ({ children }) => {
   // Apply the theme's colours, radius and backgrounds as CSS variables
   useEffect(() => {
     applyTheme(themeConfig);
-    if (themeConfig?.logoText) {
-      document.title = themeConfig.tagline
-        ? `${themeConfig.logoText} — ${themeConfig.tagline}`
-        : themeConfig.logoText;
-    }
   }, [themeConfig]);
 
   useEffect(() => {
@@ -176,18 +172,21 @@ export const AppProvider = ({ children }) => {
   // The saved user is only a cache: on load, ask the server who the token
   // belongs to, so an edited or stale copy (e.g. a changed role) is corrected.
   // An expired token gets a 401, which signs the shopper out (services/api.js).
-  useEffect(() => {
-    if (!localStorage.getItem("token")) {
+  const refreshUser = () => {
+    const token = localStorage.getItem("token");
+    if (!token) {
       setCurrentUser(null);
       return;
     }
     authGetMe()
       .then((response) => {
         const user = response.data?.data;
-        if (user?.id) setCurrentUser(user);
+        // Signed out or in as someone else meanwhile: this answer is old.
+        if (user?.id && localStorage.getItem("token") === token) setCurrentUser(user);
       })
       .catch(() => {});
-  }, []);
+  };
+  useEffect(refreshUser, []);
 
   useEffect(() => {
     localStorage.setItem("ht_current_user", JSON.stringify(currentUser));
@@ -341,6 +340,12 @@ export const AppProvider = ({ children }) => {
   };
 
   // Saves the signed-in shopper's name and mobile number on the server.
+  // A new photo for the signed-in user, or null to remove it.
+  const changeMyPhoto = async (file) => {
+    const response = await (file ? uploadMyPhoto(file) : removeMyPhoto());
+    setCurrentUser((prev) => ({ ...prev, ...response.data.data }));
+    addNotification("success", response.data.message);
+  };
   const updateProfile = async (changes) => {
     if (!currentUser) return false;
     try {
@@ -392,6 +397,10 @@ export const AppProvider = ({ children }) => {
       console.log(error);
     }
   }
+  // The account's cart may have changed on another phone or computer.
+  useEffect(() => {
+    if (currentUser) getUserCart();
+  }, []);
   // Returns true if it was added.
   const addToCart = async (product,quantity,variant) => {
     const selectedVariant = variant || "Standard";
@@ -601,12 +610,12 @@ export const AppProvider = ({ children }) => {
   }
   const removeFromCart = (productId,variant) => {
     const selectedVariant = variant || "Standard";
-    setCart((prev) =>
+    setGuestCart((prev) =>
       prev.filter(
         (item) =>
           !(
             item.product.id === productId &&
-            item.selectedVariant === selectedVariant
+            item.selectedVariant.id === selectedVariant.id
           ),
       ),
     );
@@ -742,7 +751,7 @@ export const AppProvider = ({ children }) => {
       return false;
     }
   };
-  const createCategory = async (name,description) => {
+  const createCategory = async (name,description,picture) => {
     if (!name || name.trim() === "") {
       addNotification("error","Category name cannot be empty");
       return false;
@@ -750,23 +759,25 @@ export const AppProvider = ({ children }) => {
     const formData = new FormData();
     formData.append("name",name.trim());
     formData.append("description",(description ?? "").trim());
+    if (picture?.file) formData.append("image",picture.file,"picture");
     return runCategoryAction(
       () => categoryService.createCategory(formData),
       `Category "${name.trim()}" added. It stays hidden from the store until you enable it.`,
     );
   };
 
-  const updateCategory = async (catId,newName,newDescription) => {
+  // picture: { file } for a new one, null for none, anything else keeps it as it is.
+  const updateCategory = async (catId,newName,newDescription,picture) => {
     if (!catId || !newName || newName.trim() === "") {
       addNotification("error","Category name cannot be empty");
       return false;
     }
-    return runCategoryAction(() =>
-      categoryService.updateCategoryData(catId, {
-        name: newName.trim(),
-        description: (newDescription ?? "").trim(),
-      }),
-    );
+    const formData = new FormData();
+    formData.append("name",newName.trim());
+    formData.append("description",(newDescription ?? "").trim());
+    if (picture?.file) formData.append("image",picture.file,"picture");
+    else if (picture === null) formData.append("removeImage","true");
+    return runCategoryAction(() => categoryService.updateCategoryData(catId,formData));
   };
 
   const deleteCategory = (catId) =>
@@ -791,7 +802,7 @@ export const AppProvider = ({ children }) => {
       if (!currentUser) {
         return;
       }
-      if (currentUser.role !== 'ADMIN') return;
+      if (!can(currentUser, 'orders')) return;
       response = await adminOrderService.getOrders(filters);
      if (response.status === 200) {
         setOrders(response.data.data);
@@ -812,6 +823,7 @@ export const AppProvider = ({ children }) => {
         orders,
         getOrders,
         currentUser,
+        refreshUser,
         notifications,
         theme,
         themeConfig,
@@ -839,6 +851,7 @@ export const AppProvider = ({ children }) => {
         register,
         logout,
         updateProfile,
+        changeMyPhoto,
         addNotification,
         removeNotification,
         toggleTheme,

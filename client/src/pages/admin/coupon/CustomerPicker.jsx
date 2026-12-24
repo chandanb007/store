@@ -15,8 +15,8 @@ export const CustomerPicker = ({ customers, onChange, inputClass }) => {
       setFailed(false);
       if (term.length < 2) return setFound(null);
       try {
-        const response = await customerService.getCustomers({ search: term, pageSize: 8 });
-        if (!stale) setFound(response.data.data.customers);
+        const response = await customerService.findCustomers(term);
+        if (!stale) setFound(response.data.data);
       } catch {
         if (!stale) setFailed(true);
       }
@@ -55,11 +55,11 @@ export const CustomerPicker = ({ customers, onChange, inputClass }) => {
                 type="button"
                 disabled={chosen.has(customer.id)}
                 onClick={() => add(customer)}
-                className="w-full text-left px-3 py-2 text-sm text-stone-800 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer disabled:cursor-default disabled:opacity-60"
+                className="w-full text-left px-3 py-2 text-sm text-stone-800 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer disabled:cursor-default disabled:opacity-60 capitalize"
               >
                 {customer.name}{" "}
-                <span className="text-xs text-stone-500 dark:text-stone-400 break-all">
-                  {chosen.has(customer.id) ? "already added" : customer.email}
+                <span className="normal-case text-xs text-stone-500 dark:text-stone-400 break-all">
+                  {chosen.has(customer.id) ? "Already added" : customer.email}
                 </span>
               </button>
             </li>
@@ -69,7 +69,7 @@ export const CustomerPicker = ({ customers, onChange, inputClass }) => {
       {customers.length > 0 && (
         <ul className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
           {customers.map((customer) => (
-            <li key={customer.id} title={customer.email} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-xs text-stone-800 dark:text-stone-200">
+            <li key={customer.id} title={customer.email} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-xs text-stone-800 dark:text-stone-200 capitalize">
               {customer.name}
               <button
                 type="button"

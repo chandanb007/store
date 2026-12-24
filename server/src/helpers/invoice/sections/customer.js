@@ -1,6 +1,6 @@
-const { load, fill, raw } = require("../template");
+const { load, fill, raw, escapeHtml } = require("../template");
 
-const buildCustomer = ({ order, qrCode }) =>
+const buildCustomer = ({ order, seller, qrCode }) =>
   fill(load("invoice/partials/customer.html"), {
     customerName: order.fullName,
     qrCode: raw(`<img src="${qrCode}" width="96" height="96"/>`),
@@ -11,14 +11,12 @@ const buildCustomer = ({ order, qrCode }) =>
     customerCountry: order.country,
     customerEmail: order.user?.email,
     customerPhone: order.phone,
-    companyName: process.env.COMPANY_NAME,
-    companyAddressLine1: process.env.COMPANY_ADD_LINE1,
-    companyAddressLine2: process.env.COMPANY_ADD_LINE2,
-    companyCity: process.env.COMPANY_CITY,
-    companyPostalCode: process.env.POSTAL_CODE,
-    companyGST: process.env.COMPANY_GST,
-    companyEmail: process.env.COMPANY_EMAIL,
-    companyPhone: process.env.COMPANY_PHONE,
+    companyName: seller.name,
+    companyAddress: seller.addressLine,
+    companyState: order.sellerState ?? seller.state,
+    companyGst: raw(order.sellerGstin ? `<div style="margin-top: 4px; color: #000000;"><strong>GSTIN: ${escapeHtml(order.sellerGstin)}</strong></div>` : ""),
+    companyEmail: seller.email,
+    companyPhone: seller.phone,
   });
 
 module.exports = { buildCustomer };

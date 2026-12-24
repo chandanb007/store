@@ -6,51 +6,18 @@ const formatVariantAttributes = (variantValues) => {
     .join(" | ");
 };
 
-const productStockSummary = async (prisma, productId) => {
-  if (productId > 0) {
-    return await prisma.productVariant.findUnique({
-      where: { productId: Number(productId) },
-      _sum: {
-        qty: true,
-      },
-    });
-  }
-  return await prisma.productVariant.groupBy({
-    by: ["productId"],
-    where: { deletedAt: null }, // deleted variants have no sellable stock
-    _sum: {
-      qty: true,
-    },
-  });
-};
+/** Stock per product, of the variants matching `where`. */
+const productStockSummary = (prisma, where) =>
+  prisma.productVariant.groupBy({ by: ["productId"], where, _sum: { qty: true } });
 
-const productPriceSummary = async (prisma, productId) => {
-  if (productId > 0) {
-    return await prisma.productVariant.groupBy({
-      where: { productId: Number(productId) },
-      _min: {
-        price: true,
-        discountedPrice: true,
-      },
-      _max: {
-        price: true,
-        discountedPrice: true,
-      },
-    });
-  }
-  return await prisma.productVariant.groupBy({
+/** Lowest and highest prices per product, of the variants matching `where`. */
+const productPriceSummary = (prisma, where) =>
+  prisma.productVariant.groupBy({
     by: ["productId"],
-    where: { deletedAt: null },
-    _min: {
-      price: true,
-      discountedPrice: true,
-    },
-    _max: {
-      price: true,
-      discountedPrice: true,
-    },
+    where,
+    _min: { price: true, discountedPrice: true },
+    _max: { price: true, discountedPrice: true },
   });
-};
 
 module.exports = {
   formatVariantAttributes,

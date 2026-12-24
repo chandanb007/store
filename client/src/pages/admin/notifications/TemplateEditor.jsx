@@ -214,7 +214,7 @@ export const TemplateEditor = ({ template, adminEmail, onSaved }) => {
 
       <section className={`${panelClass} overflow-hidden flex flex-col min-h-[640px]`} aria-label="Preview">
         <div className="px-4 py-3 border-b border-stone-200 dark:border-stone-800 text-sm">
-          <span className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Preview</span>
+          <span className="text-xs font-semibold text-stone-500 dark:text-stone-400">Preview</span>
           <p className="truncate text-stone-900 dark:text-stone-100 font-semibold" title={preview?.subject}>
             {preview?.subject ?? "…"}
           </p>

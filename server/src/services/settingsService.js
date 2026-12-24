@@ -2,6 +2,7 @@ const fs = require("fs/promises");
 const path = require("path");
 const Joi = require("joi");
 const AppError = require("../utils/appError.js");
+const inTurn = require("../helpers/oneAtATime.js")();
 
 /*
  * Store-wide appearance settings, kept in server/data/theme.json so every
@@ -61,7 +62,7 @@ const themeSchema = Joi.object({
   defaultMode: Joi.string().valid("system", "light", "dark").label("Default mode"),
 }).options({ stripUnknown: true });
 
-const readTheme = async () => {
+const readFile = async () => {
   try {
     const saved = JSON.parse(await fs.readFile(THEME_FILE, "utf8"));
     // Keep each saved value that still validates; anything else falls back to its default.
@@ -78,6 +79,8 @@ const readTheme = async () => {
   }
 };
 
+const readTheme = () => inTurn(readFile);
+
 const getTheme = async () => ({ theme: await readTheme(), defaults: THEME_DEFAULTS, fonts: HEADING_FONTS });
 
 // Partial updates are merged into the saved theme.
@@ -86,17 +89,19 @@ const saveTheme = async (changes = {}) => {
   if (error) {
     throw new AppError(error.details.map((d) => d.message.replace(/"/g, "")).join(" "), 400);
   }
-  const theme = { ...(await readTheme()), ...value };
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  // Write to a temp file then rename, so a crash never leaves half a file.
-  const temp = `${THEME_FILE}.${process.pid}.tmp`;
-  await fs.writeFile(temp, JSON.stringify(theme, null, 2));
-  await fs.rename(temp, THEME_FILE);
-  return theme;
+  return inTurn(async () => {
+    const theme = { ...(await readFile()), ...value };
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    // Write to a temp file then rename, so a crash never leaves half a file.
+    const temp = `${THEME_FILE}.${process.pid}.tmp`;
+    await fs.writeFile(temp, JSON.stringify(theme, null, 2));
+    await fs.rename(temp, THEME_FILE);
+    return theme;
+  });
 };
 
 const resetTheme = async () => {
-  await fs.rm(THEME_FILE, { force: true });
+  await inTurn(() => fs.rm(THEME_FILE, { force: true }));
   return { ...THEME_DEFAULTS };
 };
 

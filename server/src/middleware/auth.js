@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
 const prisma = require("../config/prisma.js");
 const { passwordStamp } = require("../helpers/passwordStamp");
+const { areasOf, can } = require("../helpers/permissions");
 
 const auth = async (req, res, next) => {
   try {
@@ -22,7 +23,7 @@ const auth = async (req, res, next) => {
     // token issued before they were blocked.
     const user = await prisma.user.findUnique({
       where: { id: Number(decoded.userId) },
-      select: { isEnabled: true, role: true, password: true },
+      select: { isEnabled: true, role: true, permissions: true, password: true },
     });
     if (!user || !user.isEnabled) {
       return res.status(401).json({
@@ -36,8 +37,8 @@ const auth = async (req, res, next) => {
       });
     }
 
-    // The role comes from the database, so a role change applies at once.
-    req.user = { userId: decoded.userId, role: user.role };
+    // Role and areas come from the database, so a change applies at once.
+    req.user = { userId: decoded.userId, role: user.role, areas: areasOf(user) };
 
     next();
 
@@ -59,4 +60,10 @@ const allowRoles = (...roles) => {
   };
 };
 
-module.exports = {auth, allowRoles};
+// Admin pages: the owner, and staff who were given one of these areas.
+const allowArea = (...areas) => (req, res, next) => {
+  if (areas.some((area) => can(req.user, area))) return next();
+  return res.status(403).json({ message: "You don't have access to this. Ask the store's owner." });
+};
+
+module.exports = {auth, allowRoles, allowArea};

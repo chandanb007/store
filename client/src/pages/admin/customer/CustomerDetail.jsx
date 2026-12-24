@@ -1,3 +1,4 @@
+import { can } from "../../../helpers/access.js";
 import { useEffect,useState } from "react";
 import { photo } from "../../../utils/photo.js";
 import {
@@ -22,7 +23,10 @@ import {
 import { useApp } from "../../../contexts/AppContext.jsx";
 import * as customerService from "../../../services/admin/customerService.js";
 import Update,{ StatusBadge,formatStatus,getPaymentStatusClasses } from "../order/Update.jsx";
-import { formatMoney,formatDate,formatDateTime,initials } from "./format.js";
+import { formatMoney,formatDate,formatDateTime } from "./format.js";
+import { Avatar } from "../../../components/Avatar.jsx";
+import { PhotoButtons } from "../../../components/PhotoButtons.jsx";
+import { smallButton } from "../notifications/styles.js";
 
 const ACTIVITY_TYPES = {
     ACCOUNT: { label: "Account",icon: UserPlus,color: "bg-stone-500" },
@@ -36,14 +40,14 @@ const ACTIVITY_TYPES = {
 
 const Stat = ({ label,value,hint }) => (
     <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-100 dark:border-stone-800">
-        <div className="text-[10px] font-bold uppercase tracking-widest text-stone-400">{label}</div>
+        <div className="text-xs font-semibold text-stone-500 dark:text-stone-400">{label}</div>
         <div className="mt-1 text-base font-bold text-stone-900 dark:text-stone-100">{value}</div>
-        {hint && <div className="text-[10px] text-stone-400">{hint}</div>}
+        {hint && <div className="text-xs text-stone-500 dark:text-stone-400">{hint}</div>}
     </div>
 );
 
 const Empty = ({ children }) => (
-    <div className="py-10 text-center text-sm text-stone-400">{children}</div>
+    <div className="py-10 text-center text-sm text-stone-500 dark:text-stone-400">{children}</div>
 );
 
 const ProductLine = ({ variant,right }) => (
@@ -59,7 +63,7 @@ const ProductLine = ({ variant,right }) => (
             <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
                 {variant?.productTitle ?? "Removed product"}
             </div>
-            <div className="text-[11px] text-stone-400">
+            <div className="text-xs text-stone-500 dark:text-stone-400">
                 {variant?.sku}
                 {variant?.attributes?.length ? ` • ${variant.attributes.join(", ")}` : ""}
                 {variant && (variant.deletedAt || !variant.isEnabled) && " • no longer sold"}
@@ -71,7 +75,7 @@ const ProductLine = ({ variant,right }) => (
 );
 
 const CustomerDetail = ({ customerId,onClose,onChanged }) => {
-    const { currentUser,addNotification,getAdminOrder,updateAdminOrder,getProductByName } = useApp();
+    const { currentUser,refreshUser,addNotification,getAdminOrder,updateAdminOrder,getProductByName } = useApp();
     const [customer,setCustomer] = useState(null);
     const [loading,setLoading] = useState(true);
     const [error,setError] = useState("");
@@ -122,6 +126,15 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
         }
     };
 
+    const changePhoto = async (file) => {
+        const response = await (file ? customerService.uploadPhoto(customer.id,file) : customerService.removePhoto(customer.id));
+        setCustomer((prev) => ({ ...prev,photo: response.data.data.photo }));
+        addNotification("success",response.data.message);
+        if (isSelf) refreshUser();
+        onChanged?.();
+    };
+
+    const canOrders = can(currentUser, "orders");
     const isSelf = customer && Number(currentUser?.id) === customer.id;
     const activity = (customer?.activity ?? []).filter((entry) => !activityType || entry.type === activityType);
     const activityCounts = {};
@@ -148,7 +161,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                     aria-label="Customer log"
                 >
                     {loading && !customer ? (
-                        <div className="h-full flex items-center justify-center text-stone-400 gap-2">
+                        <div className="h-full flex items-center justify-center text-stone-500 dark:text-stone-400 gap-2">
                             <Loader2 className="w-5 h-5 animate-spin" /> Loading customer...
                         </div>
                     ) : !customer ? (
@@ -165,28 +178,27 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                             {/* Header */}
                             <div className="sticky top-0 z-10 bg-stone-50 dark:bg-stone-950 border-b border-stone-100 dark:border-stone-800 p-5">
                                 <div className="flex items-start gap-4">
-                                    <div className="w-12 h-12 rounded-full bg-gold-100 dark:bg-gold-900/20 text-gold-700 dark:text-gold-200 flex items-center justify-center font-bold">
-                                        {initials(customer.name)}
-                                    </div>
+                                    <Avatar photo={customer.photo} className="w-14 h-14" />
                                     <div className="min-w-0 flex-1">
-                                        <h2 className="font-serif text-lg font-bold text-stone-900 dark:text-white flex items-center gap-2 flex-wrap">
+                                        <h2 className="font-serif text-lg font-bold text-stone-900 dark:text-white flex items-center gap-2 flex-wrap capitalize">
                                             {customer.name}
-                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold font-sans ${customer.isEnabled
+                                            <span className={`px-2 py-0.5 rounded-full text-xs font-semibold font-sans ${customer.isEnabled
                                                 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
                                                 : "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400"
                                                 }`}>
                                                 {customer.isEnabled ? "Active" : "Blocked"}
                                             </span>
-                                            {customer.role === "ADMIN" && (
-                                                <span className="px-2 py-0.5 rounded-full bg-stone-200 dark:bg-stone-800 text-[10px] font-sans uppercase text-stone-600">Admin</span>
+                                            {customer.role !== "CUSTOMER" && (
+                                                <span className="px-2 py-0.5 rounded-full bg-stone-200 dark:bg-stone-800 text-xs font-sans text-stone-700 dark:text-stone-200">{customer.role === "ADMIN" ? "Owner" : "Staff"}</span>
                                             )}
                                         </h2>
-                                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
-                                            <a href={`mailto:${customer.email}`} className="flex items-center gap-1 hover:text-gold-600"><Mail className="w-3 h-3" />{customer.email}</a>
-                                            {customer.mobile && <a href={`tel:${customer.mobile}`} className="flex items-center gap-1 hover:text-gold-600"><Phone className="w-3 h-3" />{customer.mobile}</a>}
+                                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500 dark:text-stone-400">
+                                            <a href={`mailto:${customer.email}`} className="flex items-center gap-1 hover:text-gold-700"><Mail className="w-3 h-3" />{customer.email}</a>
+                                            {customer.mobile && <a href={`tel:${customer.mobile}`} className="flex items-center gap-1 hover:text-gold-700"><Phone className="w-3 h-3" />{customer.mobile}</a>}
                                             <span>Joined {formatDate(customer.createdAt)}</span>
                                             <span>ID {customer.id}</span>
                                         </div>
+                                        <div className="mt-3"><PhotoButtons hasPhoto={Boolean(customer.photo)} onUpload={changePhoto} onRemove={() => changePhoto(null)} className={smallButton} /></div>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <button
@@ -210,7 +222,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
 
                                 <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
                                     <Stat label="Orders" value={customer.stats.orders} hint={customer.stats.allOrders > customer.stats.orders ? `+${customer.stats.allOrders - customer.stats.orders} cancelled` : null} />
-                                    <Stat label="Spent" value={formatMoney(customer.stats.spent)} hint={customer.stats.orders ? `avg ${formatMoney(customer.stats.averageOrder)}` : null} />
+                                    <Stat label="Spent" value={formatMoney(customer.stats.spent)} hint={customer.stats.orders ? `Avg. ${formatMoney(customer.stats.averageOrder)}` : null} />
                                     <Stat label="Last order" value={customer.stats.lastOrderAt ? formatDate(customer.stats.lastOrderAt) : "Never"} />
                                     <Stat label="In cart" value={customer.stats.cartItems} hint={customer.stats.cartItems ? formatMoney(customer.stats.cartValue) : null} />
                                 </div>
@@ -223,7 +235,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                             onClick={() => setTab(key)}
                                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${tab === key
                                                 ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
-                                                : "text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"
+                                                : "text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
                                                 }`}
                                         >
                                             <Icon className="w-3.5 h-3.5" />
@@ -242,7 +254,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                             <button
                                                 type="button"
                                                 onClick={() => setActivityType("")}
-                                                className={`px-2.5 py-1 rounded-full text-[11px] border ${!activityType ? "border-stone-900 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "border-stone-200 text-stone-500 dark:border-stone-700"}`}
+                                                className={`px-2.5 py-1 rounded-full text-xs border ${!activityType ? "border-stone-900 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "border-stone-200 text-stone-500 dark:text-stone-400 dark:border-stone-700"}`}
                                             >
                                                 All {customer.activity.length}
                                             </button>
@@ -253,7 +265,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                                         key={type}
                                                         type="button"
                                                         onClick={() => setActivityType(type)}
-                                                        className={`px-2.5 py-1 rounded-full text-[11px] border ${activityType === type ? "border-stone-900 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "border-stone-200 text-stone-500 dark:border-stone-700"}`}
+                                                        className={`px-2.5 py-1 rounded-full text-xs border ${activityType === type ? "border-stone-900 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "border-stone-200 text-stone-500 dark:text-stone-400 dark:border-stone-700"}`}
                                                     >
                                                         {label} {activityCounts[type]}
                                                     </button>
@@ -272,16 +284,16 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                                                 <Icon className="w-3 h-3 text-white" />
                                                             </span>
                                                             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                                                                {entry.orderId ? (
-                                                                    <button type="button" onClick={() => setOrderId(entry.orderId)} className="text-left text-sm font-medium text-stone-900 dark:text-stone-100 hover:text-gold-600 hover:underline">
+                                                                {entry.orderId && canOrders ? (
+                                                                    <button type="button" onClick={() => setOrderId(entry.orderId)} className="text-left text-sm font-medium text-stone-900 dark:text-stone-100 hover:text-gold-700 hover:underline">
                                                                         {entry.title}
                                                                     </button>
                                                                 ) : (
                                                                     <span className="text-sm font-medium text-stone-900 dark:text-stone-100">{entry.title}</span>
                                                                 )}
-                                                                <time className="text-[11px] text-stone-400">{formatDateTime(entry.at)}</time>
+                                                                <time className="text-xs text-stone-500 dark:text-stone-400">{formatDateTime(entry.at)}</time>
                                                             </div>
-                                                            {entry.detail && <p className="mt-0.5 text-xs text-stone-500">{entry.detail}</p>}
+                                                            {entry.detail && <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">{entry.detail}</p>}
                                                         </li>
                                                     );
                                                 })}
@@ -298,14 +310,14 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                         <>
                                             <div className="mb-3 flex flex-wrap gap-1.5">
                                                 {Object.entries(customer.stats.statusCounts).map(([status,count]) => (
-                                                    <span key={status} className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-600 dark:text-stone-300">
+                                                    <span key={status} className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 dark:text-stone-300">
                                                         <StatusBadge status={status} /> {count}
                                                     </span>
                                                 ))}
                                             </div>
                                             <div className="overflow-x-auto rounded-xl border border-stone-100 dark:border-stone-800">
                                                 <table className="w-full text-xs text-left whitespace-nowrap text-stone-700 dark:text-stone-200">
-                                                    <thead className="bg-stone-50 dark:bg-stone-900 text-[9px] uppercase tracking-widest text-stone-400">
+                                                    <thead className="bg-stone-50 dark:bg-stone-900 text-xs font-semibold text-stone-500 dark:text-stone-400">
                                                         <tr>
                                                             <th className="px-3 py-2">Order</th>
                                                             <th className="px-3 py-2">Date</th>
@@ -317,14 +329,14 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                                     </thead>
                                                     <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                                                         {customer.orders.map((order) => (
-                                                            <tr key={order.id} onClick={() => setOrderId(order.id)} className="cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-900" title="Open order">
+                                                            <tr key={order.id} onClick={canOrders ? () => setOrderId(order.id) : undefined} className={canOrders ? "cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-900" : ""} title={canOrders ? "Open order" : undefined}>
                                                                 <td className="px-3 py-2 font-semibold text-gold-700">{order.orderNumber ?? `#${order.id}`}</td>
-                                                                <td className="px-3 py-2 text-stone-500">{formatDateTime(order.createdAt)}</td>
+                                                                <td className="px-3 py-2 text-stone-500 dark:text-stone-400">{formatDateTime(order.createdAt)}</td>
                                                                 <td className="px-3 py-2">{order.itemCount}</td>
                                                                 <td className="px-3 py-2"><StatusBadge status={order.status} /></td>
                                                                 <td className="px-3 py-2">
                                                                     {order.payment ? (
-                                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getPaymentStatusClasses(order.payment.paymentStatus)}`}>
+                                                                        <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${getPaymentStatusClasses(order.payment.paymentStatus)}`}>
                                                                             {order.payment.paymentMethod} • {order.payment.paymentStatus === "SUCCESS" ? "Received" : formatStatus(order.payment.paymentStatus)}
                                                                         </span>
                                                                     ) : "-"}
@@ -348,10 +360,10 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                             {customer.addresses.map((address) => (
                                                 <div key={address.id} className="p-4 rounded-xl border border-stone-100 dark:border-stone-800 text-sm leading-6">
                                                     <div className="flex items-center justify-between">
-                                                        <span className="text-[10px] font-bold uppercase tracking-widest text-stone-400">{address.label || address.type}</span>
-                                                        {address.isDefault && <span className="px-2 py-0.5 rounded-full bg-gold-100 text-gold-700 text-[10px] font-semibold">Default</span>}
+                                                        <span className="text-xs font-semibold text-stone-500 dark:text-stone-400 capitalize">{address.label || address.type}</span>
+                                                        {address.isDefault && <span className="px-2 py-0.5 rounded-full bg-gold-100 text-gold-700 text-xs font-semibold">Default</span>}
                                                     </div>
-                                                    <div className="mt-1 font-medium text-stone-900 dark:text-stone-100">{[address.firstName,address.lastName].filter(Boolean).join(" ")}</div>
+                                                    <div className="mt-1 font-medium text-stone-900 dark:text-stone-100 capitalize">{[address.firstName,address.lastName].filter(Boolean).join(" ")}</div>
                                                     <div className="text-stone-600 dark:text-stone-300">
                                                         {address.address1}
                                                         {address.address2 && <>, {address.address2}</>}
@@ -360,7 +372,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                                         <br />
                                                         {address.country}
                                                     </div>
-                                                    <div className="text-xs text-stone-400">{address.mobile}</div>
+                                                    <div className="text-xs text-stone-500 dark:text-stone-400">{address.mobile}</div>
                                                 </div>
                                             ))}
                                         </div>
@@ -371,7 +383,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                 {tab === "cart" && (
                                     <div className="space-y-6">
                                         <section>
-                                            <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-400 flex items-center gap-2">
+                                            <h3 className="mb-2 text-xs font-semibold text-stone-500 dark:text-stone-400 flex items-center gap-2">
                                                 <ShoppingCart className="w-3.5 h-3.5" /> Cart
                                                 {customer.cart.couponCode && <span className="normal-case tracking-normal font-semibold text-emerald-600">coupon {customer.cart.couponCode}</span>}
                                             </h3>
@@ -386,7 +398,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                                             right={
                                                                 <>
                                                                     <div className="font-semibold">× {item.qty}</div>
-                                                                    <div className="text-stone-400">{formatMoney((item.variant?.discountedPrice ?? item.variant?.price ?? 0) * item.qty)}</div>
+                                                                    <div className="text-stone-500 dark:text-stone-400">{formatMoney((item.variant?.discountedPrice ?? item.variant?.price ?? 0) * item.qty)}</div>
                                                                 </>
                                                             }
                                                         />
@@ -395,7 +407,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                             )}
                                         </section>
                                         <section>
-                                            <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-400 flex items-center gap-2">
+                                            <h3 className="mb-2 text-xs font-semibold text-stone-500 dark:text-stone-400 flex items-center gap-2">
                                                 <Heart className="w-3.5 h-3.5" /> Wishlist
                                             </h3>
                                             {customer.wishlist.length === 0 ? (
@@ -409,7 +421,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                                             right={
                                                                 <>
                                                                     <div className="font-semibold">{formatMoney(item.variant?.discountedPrice ?? item.variant?.price)}</div>
-                                                                    <div className="text-stone-400">added {formatDate(item.addedAt)}</div>
+                                                                    <div className="text-stone-500 dark:text-stone-400">added {formatDate(item.addedAt)}</div>
                                                                 </>
                                                             }
                                                         />
@@ -424,22 +436,22 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                                 {tab === "coupons" && (
                                     <div className="space-y-6">
                                         <section>
-                                            <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-400">Used</h3>
+                                            <h3 className="mb-2 text-xs font-semibold text-stone-500 dark:text-stone-400">Used</h3>
                                             {customer.coupons.used.length === 0 ? (
                                                 <Empty>No coupons used.</Empty>
                                             ) : (
                                                 <ul className="divide-y divide-stone-100 dark:divide-stone-800 rounded-xl border border-stone-100 dark:border-stone-800">
                                                     {customer.coupons.used.map((usage) => (
                                                         <li key={usage.id} className="px-4 py-2.5 flex items-center justify-between text-sm">
-                                                            <span><span className="font-mono font-semibold">{usage.code}</span> <span className="text-stone-400 text-xs">{usage.name}</span></span>
-                                                            <span className="text-xs text-stone-500">{usage.orderNumber} • {formatDate(usage.usedAt)}</span>
+                                                            <span><span className="font-mono font-semibold">{usage.code}</span> <span className="text-stone-500 dark:text-stone-400 text-xs">{usage.name}</span></span>
+                                                            <span className="text-xs text-stone-500 dark:text-stone-400">{usage.orderNumber} • {formatDate(usage.usedAt)}</span>
                                                         </li>
                                                     ))}
                                                 </ul>
                                             )}
                                         </section>
                                         <section>
-                                            <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-400">Assigned to this customer</h3>
+                                            <h3 className="mb-2 text-xs font-semibold text-stone-500 dark:text-stone-400">Assigned to this customer</h3>
                                             {customer.coupons.assigned.length === 0 ? (
                                                 <Empty>No coupons assigned.</Empty>
                                             ) : (
@@ -466,7 +478,7 @@ const CustomerDetail = ({ customerId,onClose,onChanged }) => {
                         <h3 className="font-serif text-lg font-bold text-stone-900 dark:text-white">
                             {customer.isEnabled ? `Block ${customer.name}?` : `Unblock ${customer.name}?`}
                         </h3>
-                        <p className="mt-2 text-sm text-stone-500">
+                        <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
                             {customer.isEnabled
                                 ? "They'll be signed out straight away and won't be able to sign in or place orders. Their orders and history are kept, and you can unblock them at any time."
                                 : "They'll be able to sign in and place orders again."}

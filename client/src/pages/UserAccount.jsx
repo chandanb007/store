@@ -1,3 +1,7 @@
+import { Avatar } from "../components/Avatar.jsx";
+import { PhotoButtons } from "../components/PhotoButtons.jsx";
+import { PolicyLinks } from "../components/PolicyLinks.jsx";
+import { isTeam } from "../helpers/access.js";
 import React, { useEffect, useState } from 'react';
 import { ChangePassword } from "../components/ChangePassword.jsx";
 import { MarketingPreferences } from "../components/MarketingPreferences.jsx";
@@ -13,7 +17,6 @@ import {
   BookOpen,
   Heart,
   History,
-  UserCheck,
 } from "lucide-react";
 
 export const UserAccount = () => {
@@ -23,6 +26,7 @@ export const UserAccount = () => {
     register,
     logout,
     updateProfile,
+    changeMyPhoto,
     addNotification,
   } = useApp();
 
@@ -138,9 +142,9 @@ export const UserAccount = () => {
         <div className="flex bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-1 mb-8">
           <button
             onClick={() => setAuthMode("login")}
-            className={`flex-1 py-2 text-xs font-bold uppercase cursor-pointer rounded-lg transition-all ${
+            className={`flex-1 min-h-11 text-sm font-semibold rounded-lg transition-colors duration-200 ${
               authMode === "login"
-                ? "bg-gold-500 text-stone-950 font-extrabold shadow-sm"
+                ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
                 : "text-stone-500 dark:text-stone-400"
             }`}
           >
@@ -148,9 +152,9 @@ export const UserAccount = () => {
           </button>
           <button
             onClick={() => setAuthMode("register")}
-            className={`flex-1 py-2 text-xs font-bold uppercase cursor-pointer rounded-lg transition-all ${
+            className={`flex-1 min-h-11 text-sm font-semibold rounded-lg transition-colors duration-200 ${
               authMode === "register"
-                ? " bg-gold-500 text-stone-950 font-extrabold shadow-sm"
+                ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
                 : "text-stone-500 dark:text-stone-400"
             }`}
           >
@@ -160,61 +164,60 @@ export const UserAccount = () => {
 
         {/* 1. Login Card */}
         {authMode === "login" && (
-          <div className="bg-white dark:bg-stone-900 border border-stone-100/45 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-xl space-y-6">
+          <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-sm space-y-6">
             <div className="text-center space-y-1.5">
-              <span className="font-serif text-2xl font-bold dark:text-white">
+              <h1 className="section-title">
                 Sign in
-              </span>
-              <p className="text-stone-400 text-[11px] leading-relaxed">
-                Enter your credentials to manage custom collections and order
-                history.
+              </h1>
+              <p className="text-stone-500 dark:text-stone-400 text-xs leading-relaxed">
+                See your orders, wishlist and saved addresses.
               </p>
             </div>
 
             <form
               onSubmit={handleLoginSubmit}
-              className="space-y-4 text-xs font-semibold text-stone-400"
+              className="space-y-4 text-sm font-medium text-stone-700 dark:text-stone-300"
             >
               <div className="space-y-1.5">
-                <label>Email ID *</label>
+                <label htmlFor="account-email-id">Email *</label>
                 <div className="relative">
-                  <input
+                  <input id="account-email-id"
                     type="email"
                     required
                     placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3.5 py-3 pl-10 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                    className="field pl-10"
                   />
-                  <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-stone-400" />
+                  <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-stone-500 dark:text-stone-400" />
                 </div>
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex justify-between items-center">
-                  <label>Password *</label>
+                  <label htmlFor="account-password">Password *</label>
                   <button
                     type="button"
                     onClick={() => setAuthMode("forgot")}
-                    className="text-[10px] font-bold text-maroon-500 dark:text-gold-400 hover:underline hover:text-gold-600"
+                    className="text-xs font-bold text-gold-700 dark:text-gold-400 hover:underline hover:text-gold-700"
                   >
                     Forgot Password?
                   </button>
                 </div>
-                <input
+                <input id="account-password"
                   type="password"
                   required
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                  className="field"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={authBusy}
-                className="w-full py-3.5 disabled:opacity-60 bg-gold-500 hover:bg-gold-600 text-stone-950 font-bold uppercase rounded-xl tracking-wider cursor-pointer shadow-md transition-shadow"
+                className="btn-primary w-full"
               >
                 {authBusy ? "Signing in…" : "Sign in"}
               </button>
@@ -225,94 +228,95 @@ export const UserAccount = () => {
 
         {/* 2. Register Card */}
         {authMode === "register" && (
-          <div className="bg-white dark:bg-stone-900 border border-stone-100/45 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-xl space-y-6">
+          <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-sm space-y-6">
             <div className="text-center space-y-1.5">
-              <span className="font-serif text-2xl font-bold dark:text-white">
+              <h1 className="section-title">
                 Create your account
-              </span>
-              <p className="text-stone-400 text-[11px] leading-relaxed">
+              </h1>
+              <p className="text-stone-500 dark:text-stone-400 text-xs leading-relaxed">
                 Save your addresses and wishlist, and follow your orders.
               </p>
             </div>
 
             <form
               onSubmit={handleRegisterSubmit}
-              className="space-y-4 text-xs font-semibold text-stone-400"
+              className="space-y-4 text-sm font-medium text-stone-700 dark:text-stone-300"
             >
               <div className="space-y-1.5">
-                <label>First name *</label>
-                <input
+                <label htmlFor="account-first-name">First name *</label>
+                <input id="account-first-name"
                   type="text" required
                   value={signup.firstName}
                   onChange={(e) => setSignup({ ...signup, firstName: e.target.value })}
-                  className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                  className="field"
                 />
               </div>
               <div className="space-y-1.5">
-                <label>Last name</label>
-                <input
+                <label htmlFor="account-last-name">Last name</label>
+                <input id="account-last-name"
                   type="text"
                   value={signup.lastName}
                   onChange={(e) => setSignup({ ...signup, lastName: e.target.value })}
-                  className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                  className="field"
                 />
               </div>
               <div className="space-y-1.5">
-                <label>Email ID *</label>
-                <input
+                <label htmlFor="account-email-id">Email *</label>
+                <input id="account-email-id"
                   type="email"
                   required
                   placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                  className="field"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label>Mobile number (optional)</label>
-                <input
+                <label htmlFor="account-mobile-number-optional">Mobile number (optional)</label>
+                <input id="account-mobile-number-optional"
                   type="tel"
                   value={signup.mobile}
                   onChange={(e) => setSignup({ ...signup, mobile: e.target.value })}
-                  className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                  className="field"
                 />
               </div>
               <div className="space-y-1.5">
-                <label>Password * (at least 8 characters)</label>
-                <input
+                <label htmlFor="account-password-at-least-characters">Password * (at least 8 characters)</label>
+                <input id="account-password-at-least-characters"
                   type="password"
                   required
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                  className="field"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full py-3.5 hover:bg-gold-500 bg-gold-500 text-stone-950 font-bold uppercase rounded-xl tracking-wider cursor-pointer shadow-md transition-shadow"
+                className="btn-primary w-full"
               >
                 {authBusy ? "Creating account…" : "Create account"}
               </button>
+              <PolicyLinks before="By creating an account you agree to our" keys={["terms", "privacy"]} className="text-center text-xs text-stone-500 dark:text-stone-400" />
             </form>
           </div>
         )}
 
         {/* 3. Forgot Password Card */}
         {authMode === "forgot" && (
-          <div className="bg-white dark:bg-stone-900 border border-stone-100/45 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-xl space-y-6">
+          <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-sm space-y-6">
             <div className="text-center space-y-1.5">
-              <span className="font-serif text-2xl font-bold dark:text-white">
+              <h1 className="section-title">
                 Forgot your password?
-              </span>
+              </h1>
             </div>
 
             {resetSentTo ? (
               <div role="status" className="space-y-4 text-center">
                 <div className="mx-auto w-12 h-12 rounded-full bg-gold-500/15 flex items-center justify-center">
-                  <Mail className="w-5 h-5 text-gold-600" />
+                  <Mail className="w-5 h-5 text-gold-700 dark:text-gold-400" />
                 </div>
                 <p className="text-sm text-stone-700 dark:text-stone-200 leading-relaxed">
                   If an account uses <strong className="break-all">{resetSentTo}</strong>, we've sent it an email with a link to choose a new password.
@@ -330,12 +334,12 @@ export const UserAccount = () => {
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleForgotSubmit} className="space-y-4 text-xs font-semibold text-stone-400">
+              <form onSubmit={handleForgotSubmit} className="space-y-4 text-sm font-medium text-stone-700 dark:text-stone-300">
                 <p className="text-xs font-normal text-stone-500 dark:text-stone-400 text-center leading-relaxed">
                   Enter the email you shop with and we'll send you a link to choose a new password.
                 </p>
                 <div className="space-y-1.5">
-                  <label htmlFor="forgot-email">Email ID *</label>
+                  <label htmlFor="forgot-email">Email *</label>
                   <div className="relative">
                     <input
                       id="forgot-email"
@@ -345,19 +349,19 @@ export const UserAccount = () => {
                       placeholder="you@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full px-3.5 py-3 pl-10 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                      className="field pl-10"
                     />
-                    <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-stone-400" />
+                    <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-stone-500 dark:text-stone-400" />
                   </div>
                 </div>
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="w-full py-3.5 disabled:opacity-60 bg-gold-500 hover:bg-gold-600 text-stone-950 font-bold uppercase rounded-xl tracking-wider cursor-pointer shadow-md"
+                  className="btn-primary w-full"
                 >
                   {authBusy ? "Sending…" : "Email me a reset link"}
                 </button>
-                <button type="button" className="w-full underline font-semibold text-stone-500 cursor-pointer" onClick={() => setAuthMode("login")}>
+                <button type="button" className="w-full underline font-semibold text-stone-500 dark:text-stone-400 cursor-pointer" onClick={() => setAuthMode("login")}>
                   Back to sign in
                 </button>
               </form>
@@ -370,24 +374,22 @@ export const UserAccount = () => {
 
   // If user IS authenticated, display standard Account Dashboard
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Welcoming Header info */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-stone-100 dark:border-stone-900 pb-6 mb-10 h-fit">
-        <div>
-          <span className="text-[10px] font-bold text-gold-600 uppercase tracking-widest flex items-center gap-1.5">
-            <UserCheck className="w-3.5 h-3.5" />
-            My account
-          </span>
-          <h1 className="font-serif text-3xl font-bold text-stone-900 dark:text-white mt-1">
-            Welcome, {currentUser.firstName}
-          </h1>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+        <div className="flex items-center gap-4 min-w-0">
+          <Avatar photo={currentUser.photo} className="w-14 h-14" />
+          <div className="min-w-0">
+            <h1 className="page-title">Hello, {currentUser.firstName}</h1>
+            <p className="mt-1 text-sm text-stone-600 dark:text-stone-400 break-all">{currentUser.email}</p>
+          </div>
         </div>
 
         <div className="flex gap-2 w-full sm:w-auto">
-          {currentUser.role === "ADMIN" && (
+          {isTeam(currentUser) && (
             <Link
-              to="/admin/dashboard"
-              className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-bold uppercase rounded-lg shadow-sm"
+              to="/admin"
+              className="btn-outline"
             >
               Admin panel
             </Link>
@@ -395,33 +397,35 @@ export const UserAccount = () => {
 
           <button
             onClick={logout}
-            className="px-4 py-2 border border-stone-200 hover:bg-stone-100 text-stone-600 dark:text-stone-300 dark:border-stone-800 dark:hover:bg-stone-950 text-xs font-bold uppercase rounded-lg cursor-pointer"
+            className="btn-outline"
           >
             Sign out
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* Navigation Tabs */}
-        <div className="lg:col-span-1 space-y-1.5 bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-100/45 dark:border-stone-800 h-fit">
+        <div className="lg:col-span-1 flex lg:flex-col gap-1 overflow-x-auto card p-2 h-fit">
           {[
             { id: "profile", label: "Profile", icon: User },
-            { id: "addresses", label: "Address Book", icon: BookOpen },
-            { id: "orders", label: "Order History", icon: History },
-            { id: "wishlist", label: "My Wishlist", icon: Heart },
+            { id: "addresses", label: "Addresses", icon: BookOpen },
+            { id: "orders", label: "Orders", icon: History },
+            { id: "wishlist", label: "Wishlist", icon: Heart },
           ].map((tab) => {
             const IconComponent = tab.icon;
             return (
               <button
                 key={tab.id}
+                type="button"
+                aria-current={activeTab === tab.id ? "page" : undefined}
                 onClick={() => {
                   setSearchParams({ tab: tab.id });
                 }}
-                className={`w-full px-3.5 py-3 text-xs font-bold rounded-xl flex items-center gap-2.5 transition-all text-left cursor-pointer uppercase tracking-wider ${
+                className={`shrink-0 lg:w-full px-3.5 py-3 text-sm font-medium rounded-xl flex items-center gap-2.5 whitespace-nowrap text-left transition-colors duration-200 ${
                   activeTab === tab.id
-                    ? " bg-gold-500 text-stone-950"
-                    : "text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-950"
+                    ? "bg-stone-100 dark:bg-stone-800 text-stone-950 dark:text-white font-semibold"
+                    : "text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800/60"
                 }`}
               >
                 <IconComponent className="w-4.5 h-4.5" />
@@ -435,70 +439,78 @@ export const UserAccount = () => {
         <div className="lg:col-span-3">
           {/* A. PROFILE EDITOR */}
           {activeTab === "profile" && (
-            <div className="bg-white dark:bg-stone-900 border border-stone-100/45 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-sm space-y-6">
+            <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-sm space-y-6">
               <h2 className="font-serif text-lg font-bold pb-2 border-b border-stone-100 dark:border-stone-800 dark:text-white">
                 Profile details
               </h2>
 
+              <section aria-label="Profile photo" className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <Avatar photo={currentUser.photo} className="w-24 h-24" />
+                <div className="space-y-2">
+                  <PhotoButtons hasPhoto={Boolean(currentUser.photo)} onUpload={changeMyPhoto} onRemove={() => changeMyPhoto(null)} />
+                  <p className="text-xs text-stone-600 dark:text-stone-400">Shown in your account, to our team, and next to reviews you write.</p>
+                </div>
+              </section>
+
               <form
                 onSubmit={handleProfileUpdate}
-                className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-xs font-semibold text-stone-400"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-sm font-medium text-stone-700 dark:text-stone-300"
               >
                 <div className="space-y-1.5">
-                  <label>First name *</label>
-                  <input
+                  <label htmlFor="account-first-name">First name *</label>
+                  <input id="account-first-name"
                     type="text" required
                     value={profile.firstName}
                     onChange={(e) => setProfile({ ...profile, firstName: e.target.value })}
-                    className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                    className="field"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label>Last name</label>
-                  <input
+                  <label htmlFor="account-last-name">Last name</label>
+                  <input id="account-last-name"
                     type="text"
                     value={profile.lastName}
                     onChange={(e) => setProfile({ ...profile, lastName: e.target.value })}
-                    className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                    className="field"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label>Mobile number</label>
-                  <input
+                  <label htmlFor="account-mobile-number">Mobile number</label>
+                  <input id="account-mobile-number"
                     type="tel"
                     value={profile.mobile}
                     onChange={(e) => setProfile({ ...profile, mobile: e.target.value })}
-                    className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-medium focus:outline-none"
+                    className="field"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label>Email Address</label>
-                  <input
+                  <label htmlFor="account-email-address">Email Address</label>
+                  <input id="account-email-address"
                     type="email"
                     disabled
                     value={currentUser.email}
-                    className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-100 dark:bg-stone-950 text-stone-400 font-semibold focus:outline-none cursor-not-allowed"
+                    className="field"
                   />
-                  <span className="text-[10px] text-stone-400 font-medium">
+                  <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">
                     Contact us to change your email.
                   </span>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label>Account type</label>
-                  <input
+                  <label htmlFor="account-account-type">Account type</label>
+                  <input id="account-account-type"
                     type="text"
                     disabled
                     value={currentUser.role}
-                    className="w-full px-3.5 py-3 border border-stone-200 dark:border-stone-800 rounded-xl bg-stone-100 dark:bg-stone-950 text-stone-400 font-semibold focus:outline-none capitalize cursor-not-allowed"
+                    className="field"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="px-5 py-3 bg-gold-400 hover:bg-gold-500 active:scale-95 text-stone-950 font-bold rounded-xl text-xs uppercase tracking-wider h-fit sm:col-span-2 self-end shadow-sm cursor-pointer"
+                  className="btn-primary sm:col-span-2 justify-self-start"
                 >
-                  {savingProfile ? "Saving…" : "Save Profile Modifications"}
+                  {savingProfile ? "Saving…" : "Save changes"}
                 </button>
               </form>
             </div>

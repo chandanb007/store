@@ -8,17 +8,19 @@ const AppError = require("../utils/appError.js");
 const { createPayment } = require("../services/paymentService.js");
 const { createOrderStatusHistory } = require("../helpers/OrderStatusHistoryHelper.js");
 const { validateCouponUsage, validateCouponAssignment } = require("../validators/couponValidator.js");
+const { company, taxOfProducts } = require("./businessService.js");
+const { findState } = require("../helpers/gst.js");
 const notify = require("./notifications/notificationService.js");
 
-// Only cash on delivery is live: the online gateways in the schema have no integration yet.
-const AVAILABLE_PAYMENT_METHODS = ["COD"];
+const { paymentMethods } = require("./payments/paymentSettings.js");
+const { checkUnpaid } = require("./payments/onlinePayment.js");
 
 const checkout = async (data = {}, userId) => {
   userId = Number(userId);
 
   const paymentMethod = String(data.paymentMethod ?? "COD").toUpperCase();
-  if (!AVAILABLE_PAYMENT_METHODS.includes(paymentMethod)) {
-    throw new AppError("Online payment isn't available yet. Please choose cash on delivery.", 400);
+  if (!paymentMethods().includes(paymentMethod)) {
+    throw new AppError("This way to pay isn't available right now. Please choose another one.", 400);
   }
   if (!Number.isInteger(Number(data.addressId)) || Number(data.addressId) <= 0) {
     throw new AppError("Choose a delivery address.", 400);
@@ -27,6 +29,11 @@ const checkout = async (data = {}, userId) => {
   const expectedTotal = data.expectedTotal === undefined ? null : Number(data.expectedTotal);
 
   const address = await getAddress(data.addressId, userId);
+  const seller = company();
+  // The state decides which GST the invoice shows.
+  if (seller.gstin && !findState(address.state)) {
+    throw new AppError("Choose the state in your delivery address again: we don't recognise the one saved.", 400);
+  }
   const { id: cartId } = await getCart(userId);
 
   const orderNumber = await prisma.$transaction(async (tx) => {
@@ -38,6 +45,7 @@ const checkout = async (data = {}, userId) => {
     if (cart.items.length === 0) {
       throw new AppError("Your cart is empty. If you just placed an order, check My Orders.", 400);
     }
+    if (paymentMethod === "RAZORPAY") await checkUnpaid(tx, userId);
     const { items } = cart;
     const unavailable = items.find((item) => item.issue);
     if (unavailable) {
@@ -93,11 +101,12 @@ const checkout = async (data = {}, userId) => {
       grandTotal,
       couponCode: couponRow?.code ?? null,
       couponName: couponRow?.name ?? null,
+      ...(seller.gstin && { sellerGstin: seller.gstin, sellerState: seller.state }),
     });
     const orderNumber = `ORD${String(order.id).padStart(8, "0")}`;
     await tx.order.update({ where: { id: order.id }, data: { orderNumber } });
 
-    await createOrderItems(tx, order.id, items);
+    await createOrderItems(tx, order.id, items, await taxOfProducts(tx, items.map((item) => item.product.id)));
     if (couponRow) {
       await tx.couponUsage.create({ data: { couponId: couponRow.id, userId, orderId: order.id } });
     }
@@ -110,8 +119,9 @@ const checkout = async (data = {}, userId) => {
 
     return orderNumber;
   });
-  // Only after the order is saved: a failed order sends nothing.
-  notify.orderPlaced(orderNumber);
+  // Only after the order is saved: a failed order sends nothing. An order to
+  // pay online is confirmed once it is paid (see onlinePayment.js).
+  if (paymentMethod === "COD") notify.orderPlaced(orderNumber);
   return orderNumber;
 };
 
@@ -119,11 +129,10 @@ const checkout = async (data = {}, userId) => {
 // stock and coupon checks, plus the payment methods that work.
 const getCheckoutSummary = async (userId) => {
   const cart = await getCart(Number(userId));
-  return { ...cart, paymentMethods: AVAILABLE_PAYMENT_METHODS };
+  return { ...cart, paymentMethods: paymentMethods(), pricesIncludeGst: Boolean(company().gstin) };
 };
 
 module.exports = {
   checkout,
   getCheckoutSummary,
-  AVAILABLE_PAYMENT_METHODS,
 };

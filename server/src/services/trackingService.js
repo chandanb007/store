@@ -1,5 +1,6 @@
 const prisma = require("../config/prisma.js");
 const AppError = require("../utils/appError");
+const { can } = require("../helpers/permissions");
 const { buildMediaUrl } = require("../helpers/urlHelper.js");
 
 const STEPS = [
@@ -17,7 +18,7 @@ const getTracking = async (orderNumber, viewer) => {
   const order = await prisma.order.findFirst({
     where: {
       orderNumber: String(orderNumber),
-      ...(viewer && viewer.role !== "ADMIN" ? { userId: Number(viewer.userId) } : {}),
+      ...(viewer && !can(viewer, "orders") ? { userId: Number(viewer.userId) } : {}),
     },
     select: {
       orderNumber: true,

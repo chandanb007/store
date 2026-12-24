@@ -2,6 +2,7 @@ const prisma = require("../config/prisma.js");
 const AppError = require("../utils/appError.js");
 const { pageNumber, pageSizeNumber } = require("../helpers/queryNumbers.js");
 const { buildMediaUrl } = require("../helpers/urlHelper.js");
+const pictures = require("./pictureService.js");
 
 // Never send the password hash.
 const USER_SELECT = {
@@ -11,13 +12,14 @@ const USER_SELECT = {
   email: true,
   mobile: true,
   role: true,
+  photo: true,
   isEnabled: true,
   createdAt: true,
   updatedAt: true,
 };
 
 const SORTS = ["newest", "oldest", "name", "spent", "orders", "lastOrder"];
-const ROLES = ["CUSTOMER", "ADMIN"];
+const ROLES = ["CUSTOMER", "STAFF", "ADMIN"];
 // Cancelled orders don't count towards what a customer spent.
 const COUNTED_ORDER = { status: { not: "CANCELLED" } };
 
@@ -46,19 +48,45 @@ const orderStatsByUser = async (userIds) => {
 
 const EMPTY_STATS = { orders: 0, spent: 0, lastOrderAt: null };
 
+// Every word must match a name, the email or the mobile.
+const matching = (search) =>
+  search.split(/\s+/).map((word) => ({
+    OR: [
+      { firstName: { contains: word } },
+      { lastName: { contains: word } },
+      { email: { contains: word } },
+      { mobile: { contains: word } },
+    ],
+  }));
+
+// The first few matches, with just enough to tell them apart.
+const findCustomers = async (query = {}) => {
+  const search = String(query.search ?? "").trim();
+  if (search.length < 2) return [];
+  const users = await prisma.user.findMany({
+    where: { role: "CUSTOMER", AND: matching(search) },
+    select: { id: true, firstName: true, lastName: true, email: true },
+    orderBy: { id: "desc" },
+    take: 8,
+  });
+  return users.map((user) => ({ id: user.id, name: fullName(user), email: user.email }));
+};
+
 /*
  * Customer list with order stats, filters, sorting and paging.
  * Sorting by spend or orders needs the stats of every match, so the
  * matching users are sorted in memory (fine for a store's customer count).
  */
-const getCustomers = async (query = {}) => {
+const getCustomers = async (query = {}, viewer) => {
   const page = pageNumber(query.page);
   const pageSize = pageSizeNumber(query.pageSize, 10);
   const sort = SORTS.includes(query.sort) ? query.sort : "newest";
 
   const where = {};
-  // Customers by default; "ALL" shows admins too.
-  if (query.role === "ALL") {
+  // Customers by default; "ALL" shows the team too. Staff only see customers.
+  if (viewer?.role !== "ADMIN") {
+    where.role = "CUSTOMER";
+  } else if (query.role === "ALL") {
     // no role filter
   } else if (query.role) {
     if (!ROLES.includes(query.role)) {
@@ -73,18 +101,7 @@ const getCustomers = async (query = {}) => {
   else if (query.status) throw new AppError("Unknown status.", 400);
 
   const search = String(query.search ?? "").trim();
-  if (search) {
-    const words = search.split(/\s+/);
-    // Every word must match a name, the email or the mobile.
-    where.AND = words.map((word) => ({
-      OR: [
-        { firstName: { contains: word } },
-        { lastName: { contains: word } },
-        { email: { contains: word } },
-        { mobile: { contains: word } },
-      ],
-    }));
-  }
+  if (search) where.AND = matching(search);
   const from = query.from ? new Date(query.from) : null;
   const to = query.to ? new Date(query.to) : null;
   if ((from && !Number.isNaN(from.getTime())) || (to && !Number.isNaN(to.getTime()))) {
@@ -100,6 +117,7 @@ const getCustomers = async (query = {}) => {
   const stats = await orderStatsByUser(users.map((user) => user.id));
   let rows = users.map((user) => ({
     ...user,
+    photo: buildMediaUrl(user.photo),
     name: fullName(user),
     ...(stats.get(user.id) ?? EMPTY_STATS),
   }));
@@ -157,6 +175,14 @@ const getSummary = async () => {
   };
 };
 
+// Accounts of the team are the owner's business only.
+const visibleTo = (viewer, user) => viewer?.role === "ADMIN" || user.role === "CUSTOMER";
+
+const checkVisible = async (id, viewer) => {
+  const user = await prisma.user.findUnique({ where: { id: Number(id) }, select: { role: true } });
+  if (!user || !visibleTo(viewer, user)) throw new AppError("Customer not found.", 404);
+};
+
 const variantSummary = (variant) =>
   variant
     ? {
@@ -188,7 +214,7 @@ const VARIANT_INCLUDE = {
  * One customer: profile, stats, addresses, orders, cart, wishlist,
  * coupons and an activity log built from what the store records.
  */
-const getCustomer = async (id) => {
+const getCustomer = async (id, viewer) => {
   const userId = Number(id);
   if (!Number.isInteger(userId)) {
     throw new AppError("Customer not found.", 404);
@@ -232,7 +258,7 @@ const getCustomer = async (id) => {
       },
     },
   });
-  if (!user) {
+  if (!user || !visibleTo(viewer, user)) {
     throw new AppError("Customer not found.", 404);
   }
 
@@ -311,6 +337,7 @@ const getCustomer = async (id) => {
     name: fullName(user),
     email: user.email,
     mobile: user.mobile,
+    photo: buildMediaUrl(user.photo),
     role: user.role,
     isEnabled: user.isEnabled,
     createdAt: user.createdAt,
@@ -320,7 +347,7 @@ const getCustomer = async (id) => {
       allOrders: user.orders.length,
       spent,
       averageOrder: counted.length ? Math.round(spent / counted.length) : 0,
-      lastOrderAt: user.orders[0]?.createdAt ?? null,
+      lastOrderAt: counted[0]?.createdAt ?? null,
       statusCounts,
       cartItems: cartItems.reduce((sum, item) => sum + item.qty, 0),
       cartValue: cartItems.reduce(
@@ -366,19 +393,28 @@ const getCustomer = async (id) => {
 
 // Block or unblock an account. Blocked users can't sign in, and their
 // existing sessions stop working (see middleware/auth.js).
-const setCustomerStatus = async (id, isEnabled, actorId) => {
+const setCustomerStatus = async (id, isEnabled, viewer) => {
   if (typeof isEnabled !== "boolean") {
     throw new AppError("isEnabled must be true or false.", 400);
   }
   const userId = Number(id);
-  if (userId === Number(actorId)) {
+  if (userId === Number(viewer.userId)) {
     throw new AppError("You can't block your own account.", 400);
   }
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
-  if (!user) {
-    throw new AppError("Customer not found.", 404);
-  }
-  return prisma.user.update({ where: { id: userId }, data: { isEnabled }, select: USER_SELECT });
+  await checkVisible(userId, viewer);
+  const user = await prisma.user.update({ where: { id: userId }, data: { isEnabled }, select: USER_SELECT });
+  return { ...user, photo: buildMediaUrl(user.photo) };
 };
 
-module.exports = { getCustomers, getCustomer, setCustomerStatus };
+// A photo added or taken away by the store: the owner for anyone, staff for customers.
+const setPhoto = async (id, file, viewer) => {
+  await checkVisible(id, viewer);
+  return { photo: buildMediaUrl(await pictures.setPersonPhoto(id, file)) };
+};
+const removePhoto = async (id, viewer) => {
+  await checkVisible(id, viewer);
+  await pictures.removePersonPhoto(id);
+  return { photo: null };
+};
+
+module.exports = { findCustomers, getCustomers, getCustomer, setCustomerStatus, setPhoto, removePhoto };

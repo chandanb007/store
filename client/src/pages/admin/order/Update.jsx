@@ -1,4 +1,5 @@
 import React,{ useEffect,useMemo,useState } from "react";
+import { Avatar } from "../../../components/Avatar.jsx";
 import { photo } from "../../../utils/photo.js";
 import {
     ArrowLeft,
@@ -28,6 +29,8 @@ import {
     Minus,
     Sparkles
 } from "lucide-react";
+import { OrderReturns } from "../returns/OrderReturns.jsx";
+import { OnlineRefunds } from "./OnlineRefunds.jsx";
 import { InvoiceButton } from "../../../components/InvoiceButton.jsx";
 
 /*
@@ -156,10 +159,10 @@ const formatDate = (date) => {
 const Card = ({ title,icon: Icon,children,className = "" }) => {
     return (
         <section
-            className={`bg-white dark:bg-stone-900 border border-stone-200/70 dark:border-stone-800 rounded-2xl shadow-sm ${className}`}
+            className={`bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl shadow-sm ${className}`}
         >
             {(title || Icon) && (
-                <div className="flex items-center gap-2 px-5 py-4 border-b border-stone-200/70 dark:border-stone-800">
+                <div className="flex items-center gap-2 px-5 py-4 border-b border-stone-200 dark:border-stone-800">
                     {Icon && (
                         <Icon
                             size={17}
@@ -182,7 +185,7 @@ const Field = ({ label,children,className = "" }) => {
     return (
         <div className={className}>
             {label && (
-                <label className="block mb-1.5 text-xs font-medium text-stone-600 dark:text-stone-400">
+                <label className="capitalize block mb-1.5 text-xs font-medium text-stone-600 dark:text-stone-400">
                     {label}
                 </label>
             )}
@@ -211,7 +214,7 @@ const Select = (props) => {
 
             <ChevronDown
                 size={15}
-                className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-stone-400"
+                className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-stone-500 dark:text-stone-400"
             />
         </div>
     );
@@ -229,7 +232,7 @@ const Textarea = (props) => {
 export const StatusBadge = ({ status }) => {
     return (
         <span
-            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${getStatusClasses(
+            className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${getStatusClasses(
                 status
             )}`}
         >
@@ -313,7 +316,7 @@ const OrderEditSkeleton = () => {
     return (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
             <div className="w-full max-w-[1500px] h-[95vh] bg-stone-50 dark:bg-stone-950 rounded-2xl overflow-hidden">
-                <div className="h-full p-4 lg:p-6 animate-pulse">
+                <div className="h-full p-4 lg:p-6">
                     <div className="h-8 w-56 rounded bg-stone-200 dark:bg-stone-800" />
 
                     <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 mt-5">
@@ -377,11 +380,11 @@ const AddressBlock = ({ title,address }) => {
     if (!address) {
         return (
             <div>
-                <h3 className="text-xs font-semibold text-stone-500 uppercase tracking-wide">
+                <h3 className="text-xs font-semibold text-stone-500 dark:text-stone-400 font-semibold">
                     {title}
                 </h3>
 
-                <p className="mt-3 text-sm text-stone-400">
+                <p className="mt-3 text-sm text-stone-500 dark:text-stone-400">
                     No address available
                 </p>
             </div>
@@ -391,9 +394,9 @@ const AddressBlock = ({ title,address }) => {
     return (
         <div>
             <div className="flex items-center gap-2">
-                <MapPin size={15} className="text-stone-400" />
+                <MapPin size={15} className="text-stone-500 dark:text-stone-400" />
 
-                <h3 className="text-xs font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wide">
+                <h3 className="text-xs font-semibold text-stone-500 dark:text-stone-400 font-semibold">
                     {title}
                 </h3>
             </div>
@@ -415,7 +418,7 @@ const AddressBlock = ({ title,address }) => {
                 {address.country && <div>{address.country}</div>}
 
                 {address.mobile && (
-                    <div className="mt-1 text-stone-500">{address.mobile}</div>
+                    <div className="mt-1 text-stone-500 dark:text-stone-400">{address.mobile}</div>
                 )}
             </div>
         </div>
@@ -503,7 +506,10 @@ const Update = ({
         if (orderId) loadOrder();
     },[orderId]);
 
-    const canEditItems = order ? EDITABLE_STATUSES.includes(order.status) : false;
+    const isOnline = order?.payment?.paymentMethod === "RAZORPAY";
+    // Until the customer has paid, the order can only be cancelled.
+    const waitsForPayment = isOnline && order.status === "PENDING" && order.payment.paymentStatus === "PENDING";
+    const canEditItems = order ? EDITABLE_STATUSES.includes(order.status) && !waitsForPayment : false;
     const isFinal = order ? FINAL_STATUSES.includes(order.status) : true;
     const isPaid = order?.payment?.paymentStatus === "SUCCESS";
 
@@ -728,7 +734,7 @@ const Update = ({
                 >
                     <div className="sticky top-0 z-20 p-5 border-b border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex items-center justify-between gap-4">
                         <h2 className="font-serif text-lg font-bold flex items-center gap-3">
-                            <Sparkles className="w-5 h-5 text-gold-600" />
+                            <Sparkles className="w-5 h-5 text-gold-700 dark:text-gold-400" />
                             Order #{order.orderNumber}
                             <StatusBadge status={order.status} />
                         </h2>
@@ -757,23 +763,23 @@ const Update = ({
                         </div>
                     )}
 
+                    {order.status === "DELIVERED" && <div className="px-4 lg:px-6 pt-4 empty:hidden"><OrderReturns orderId={order.id} /></div>}
+
                     <div className="p-4 lg:p-6">
                         <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
                             {/* LEFT COLUMN */}
                             <div className="xl:col-span-2 space-y-5">
                                 <Card title="Customer Information" icon={User}>
                                     <div className="p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                                        <div className="w-12 h-12 rounded-full bg-stone-100 dark:bg-stone-800 flex items-center justify-center shrink-0">
-                                            <User size={21} className="text-stone-500 dark:text-stone-400" />
-                                        </div>
+                                        <Avatar photo={order.user?.photo} className="w-12 h-12" />
                                         <div className="min-w-0 flex-1">
-                                            <h3 className="font-semibold text-stone-900 dark:text-stone-100">{customerName}</h3>
+                                            <h3 className="font-semibold text-stone-900 dark:text-stone-100 capitalize">{customerName}</h3>
                                             <div className="flex flex-col sm:flex-row gap-1 sm:gap-4 mt-1 text-xs text-stone-500 dark:text-stone-400">
                                                 {order.user?.email && <span>{order.user.email}</span>}
                                                 {(order.user?.mobile || order.phone) && <span>{order.user?.mobile || order.phone}</span>}
                                             </div>
                                         </div>
-                                        {order.user?.id && <span className="text-xs text-stone-400">Customer ID: {order.user.id}</span>}
+                                        {order.user?.id && <span className="text-xs text-stone-500 dark:text-stone-400">Customer ID: {order.user.id}</span>}
                                     </div>
                                 </Card>
 
@@ -786,7 +792,7 @@ const Update = ({
                                 <Card title={`Order Items (${form.items.length})`} icon={ShoppingBag}>
                                     <div className="p-3 sm:p-5 space-y-3">
                                         {!canEditItems && !isFinal && (
-                                            <p className="text-xs text-stone-500">
+                                            <p className="text-xs text-stone-500 dark:text-stone-400">
                                                 Items and charges can't be changed after the order has shipped.
                                             </p>
                                         )}
@@ -805,25 +811,25 @@ const Update = ({
                                                         {item.image ? (
                                                             <img src={photo(item.image, 240)} alt={item.productTitle} className="w-full h-full object-cover" />
                                                         ) : (
-                                                            <Package size={22} className="text-stone-300 dark:text-stone-600" />
+                                                            <Package size={22} className="text-stone-300 dark:text-stone-400" />
                                                         )}
                                                     </div>
 
                                                     <div className="min-w-0">
                                                         {item.id || item.variantId ? (
                                                             <>
-                                                                <h3 className="font-medium text-sm text-stone-900 dark:text-stone-100">
+                                                                <h3 className="font-medium text-sm text-stone-900 dark:text-stone-100 capitalize">
                                                                     {item.productTitle}
-                                                                    {!item.id && <span className="ml-2 text-[10px] uppercase text-emerald-600">New</span>}
+                                                                    {!item.id && <span className="ml-2 text-xs uppercase text-emerald-600">New</span>}
                                                                 </h3>
-                                                                <div className="mt-1 text-xs text-stone-500">
+                                                                <div className="mt-1 text-xs text-stone-500 dark:text-stone-400">
                                                                     SKU: {item.variantSku}
                                                                     {item.stock !== undefined && item.stock !== null && ` • ${item.stock} more in stock`}
                                                                 </div>
                                                                 {item.attributes.length > 0 && (
                                                                     <div className="mt-1 flex flex-wrap gap-1">
                                                                         {item.attributes.map((attribute) => (
-                                                                            <span key={attribute} className="px-2 py-0.5 rounded-full bg-stone-100 dark:bg-stone-800 text-[11px] text-stone-600 dark:text-stone-300">
+                                                                            <span key={attribute} className="px-2 py-0.5 rounded-full bg-stone-100 dark:bg-stone-800 text-xs text-stone-600 dark:text-stone-300">
                                                                                 {attribute}
                                                                             </span>
                                                                         ))}
@@ -842,18 +848,18 @@ const Update = ({
                                                                 {searchKey === item.key && searchText.trim().length >= 2 && (
                                                                     <div className="absolute left-0 right-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 shadow-xl p-1.5">
                                                                         {searching ? (
-                                                                            <div className="flex items-center gap-2 px-3 py-3 text-xs text-stone-500">
+                                                                            <div className="flex items-center gap-2 px-3 py-3 text-xs text-stone-500 dark:text-stone-400">
                                                                                 <Loader2 size={14} className="animate-spin" /> Searching...
                                                                             </div>
                                                                         ) : searchResults.length === 0 ? (
-                                                                            <div className="px-3 py-3 text-xs text-stone-500">No products found.</div>
+                                                                            <div className="px-3 py-3 text-xs text-stone-500 dark:text-stone-400">No products found.</div>
                                                                         ) : (
                                                                             searchResults.map((product) => (
                                                                                 <div key={product.id} className="mb-1">
-                                                                                    <div className="px-3 pt-2 text-xs font-semibold text-stone-800 dark:text-stone-100">
+                                                                                    <div className="px-3 pt-2 text-xs font-semibold text-stone-800 dark:text-stone-100 capitalize">
                                                                                         {product.title}
                                                                                         {(!product.isEnabled || product.deletedAt) && (
-                                                                                            <span className="ml-2 text-[10px] text-amber-600">hidden from store</span>
+                                                                                            <span className="ml-2 text-xs text-amber-600">hidden from store</span>
                                                                                         )}
                                                                                     </div>
                                                                                     {(product.variants || []).map((variant) => (
@@ -862,14 +868,14 @@ const Update = ({
                                                                                             type="button"
                                                                                             disabled={variant.qty < 1 || variant.isEnabled === false || Boolean(product.deletedAt)}
                                                                                             onClick={() => pickVariant(item.key,product,variant)}
-                                                                                            className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left text-xs hover:bg-stone-50 dark:hover:bg-stone-900 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                                                            className="normal-case w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left text-xs hover:bg-stone-50 dark:hover:bg-stone-900 disabled:opacity-40 disabled:cursor-not-allowed"
                                                                                         >
                                                                                             <span>
                                                                                                 {variant.sku}
                                                                                                 {(variant.variantValues || []).length > 0 &&
                                                                                                     ` — ${variant.variantValues.map((v) => v.value?.value).join(" / ")}`}
                                                                                             </span>
-                                                                                            <span className="text-stone-500">
+                                                                                            <span className="text-stone-500 dark:text-stone-400">
                                                                                                 {formatMoney(variant.discountedPrice ?? variant.price)} • {variant.qty} in stock
                                                                                             </span>
                                                                                         </button>
@@ -926,7 +932,7 @@ const Update = ({
                                                                     className="w-24 text-right"
                                                                 />
                                                             ) : (
-                                                                <span className="text-xs text-stone-500" title="New items use the current price">
+                                                                <span className="text-xs text-stone-500 dark:text-stone-400" title="New items use the current price">
                                                                     {formatMoney(item.unitPrice)} each
                                                                 </span>
                                                             )}
@@ -974,7 +980,7 @@ const Update = ({
                                                             <div className="flex-1 min-w-0">
                                                                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
                                                                     <StatusBadge status={entry.status} />
-                                                                    <div className="text-[11px] text-stone-400">{formatDate(entry.createdAt)}</div>
+                                                                    <div className="text-xs text-stone-500 dark:text-stone-400">{formatDate(entry.createdAt)}</div>
                                                                 </div>
                                                                 {entry.remarks && (
                                                                     <p className="mt-1 text-xs leading-5 text-stone-500 dark:text-stone-400">{entry.remarks}</p>
@@ -985,7 +991,7 @@ const Update = ({
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="py-6 text-center text-sm text-stone-400">
+                                            <div className="py-6 text-center text-sm text-stone-500 dark:text-stone-400">
                                                 <Clock3 size={22} className="mx-auto mb-2 text-stone-300 dark:text-stone-700" />
                                                 No changes recorded yet.
                                             </div>
@@ -1006,7 +1012,7 @@ const Update = ({
                                             ...(order.couponCode ? [["Coupon",`${order.couponCode}${order.couponName ? ` (${order.couponName})` : ""}`]] : []),
                                         ].map(([label,value]) => (
                                             <div key={label} className="flex justify-between gap-4">
-                                                <span className="text-stone-500">{label}</span>
+                                                <span className="text-stone-500 dark:text-stone-400">{label}</span>
                                                 <span className="font-medium text-right">{value}</span>
                                             </div>
                                         ))}
@@ -1017,7 +1023,7 @@ const Update = ({
                                     <div className="p-5">
                                         <Field label="Move order to">
                                             <Select
-                                                disabled={isFinal}
+                                                disabled={isFinal || waitsForPayment}
                                                 value={form.status}
                                                 onChange={(e) => updateField("status",e.target.value)}
                                             >
@@ -1039,7 +1045,7 @@ const Update = ({
                                                     <button
                                                         key={status}
                                                         type="button"
-                                                        disabled={!statusOptions.includes(status)}
+                                                        disabled={waitsForPayment || !statusOptions.includes(status)}
                                                         onClick={() => updateField("status",status)}
                                                         className={`flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-xs border transition disabled:opacity-40 disabled:cursor-not-allowed ${form.status === status
                                                             ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900"
@@ -1052,8 +1058,9 @@ const Update = ({
                                                 ))}
                                             </div>
                                         )}
+                                        {waitsForPayment && <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">Waiting for the customer to pay online. If they don't within 30 minutes, the order is cancelled by itself.</p>}
                                         {form.status === "DELIVERED" && order.payment?.paymentMethod === "COD" && form.paymentStatus === "PENDING" && (
-                                            <p className="mt-3 text-[11px] text-stone-500">
+                                            <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
                                                 Cash on delivery: the payment will be marked as received.
                                             </p>
                                         )}
@@ -1063,22 +1070,24 @@ const Update = ({
                                 <Card title="Payment" icon={CreditCard}>
                                     <div className="p-5 space-y-4">
                                         <div className="flex justify-between items-center text-xs">
-                                            <span className="text-stone-500">Method</span>
-                                            <span className="text-sm font-medium">{formatStatus(order.payment?.paymentMethod || "-")}</span>
+                                            <span className="text-stone-500 dark:text-stone-400">Method</span>
+                                            <span className="text-sm font-medium">{isOnline ? `Online${order.payment.remarks ? `, ${order.payment.remarks}` : ""}` : formatStatus(order.payment?.paymentMethod || "-")}</span>
                                         </div>
                                         <div className="flex justify-between items-center text-xs">
-                                            <span className="text-stone-500">Amount</span>
+                                            <span className="text-stone-500 dark:text-stone-400">Amount</span>
                                             <span className="text-sm font-medium">{formatMoney(order.payment?.amount)}</span>
                                         </div>
                                         <div className="flex justify-between items-center text-xs">
-                                            <span className="text-stone-500">Transaction ID</span>
+                                            <span className="text-stone-500 dark:text-stone-400">Transaction ID</span>
                                             <span className="font-medium max-w-[180px] truncate">
                                                 {order.payment?.gatewayTransactionId || order.payment?.gatewayPaymentId || "-"}
                                             </span>
                                         </div>
+                                        {isOnline && order.payment.isTest && <p className="p-2 rounded-lg text-xs border border-amber-300 bg-amber-50 text-amber-900">Test payment: no real money was paid. Don't ship this order.</p>}
+                                        {isOnline && <OnlineRefunds payment={order.payment} onDone={() => loadOrder()} />}
                                         <Field label="Payment status">
                                             <Select
-                                                disabled={isFinal || !order.payment}
+                                                disabled={isFinal || isOnline || !order.payment}
                                                 value={form.paymentStatus}
                                                 onChange={(e) => updateField("paymentStatus",e.target.value)}
                                             >
@@ -1095,11 +1104,11 @@ const Update = ({
                                 <Card title="Order Summary" icon={FileText}>
                                     <div className="p-5 space-y-3 text-sm">
                                         <div className="flex justify-between">
-                                            <span className="text-stone-500">Subtotal</span>
+                                            <span className="text-stone-500 dark:text-stone-400">Subtotal</span>
                                             <span className="font-medium">{formatMoney(shownSubtotal)}</span>
                                         </div>
                                         <div className="flex items-center justify-between gap-4">
-                                            <span className="text-stone-500">Discount</span>
+                                            <span className="text-stone-500 dark:text-stone-400">Discount</span>
                                             <Input
                                                 type="number"
                                                 min="0"
@@ -1111,7 +1120,7 @@ const Update = ({
                                             />
                                         </div>
                                         <div className="flex items-center justify-between gap-4">
-                                            <span className="text-stone-500">Shipping</span>
+                                            <span className="text-stone-500 dark:text-stone-400">Shipping</span>
                                             <Input
                                                 type="number"
                                                 min="0"
@@ -1127,14 +1136,14 @@ const Update = ({
                                             <span className="text-lg font-bold">{formatMoney(grandTotal)}</span>
                                         </div>
                                         {grandTotal !== order.grandTotal && (
-                                            <p className="text-[11px] text-stone-500">Was {formatMoney(order.grandTotal)}.</p>
+                                            <p className="text-xs text-stone-500 dark:text-stone-400">Was {formatMoney(order.grandTotal)}.</p>
                                         )}
                                         <InvoiceButton
                                             order={order}
                                             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 text-sm text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800"
                                         />
                                         {isDirty && order.status !== "CANCELLED" && (
-                                            <p className="text-[11px] text-stone-500">The invoice shows the saved order. Save your changes first to include them.</p>
+                                            <p className="text-xs text-stone-500 dark:text-stone-400">The invoice shows the saved order. Save your changes first to include them.</p>
                                         )}
                                     </div>
                                 </Card>
@@ -1193,7 +1202,7 @@ const Update = ({
             <ConfirmDialog
                 open={confirmCancel}
                 title="Cancel this order?"
-                message="The order will be marked Cancelled and its items' stock put back. This can't be undone. Refunds for paid orders are handled outside the store."
+                message={`The order will be marked Cancelled and its items' stock put back. This can't be undone. ${isOnline && isPaid ? "The customer's payment is sent back through Razorpay." : isPaid ? "You pay the refund yourself, outside the store." : ""}`}
                 confirmText="Cancel Order"
                 danger
                 loading={saving}

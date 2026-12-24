@@ -1,3 +1,4 @@
+const { paymentLabel } = require("../../helpers/paymentLabels.js");
 const prisma = require("../../config/prisma.js");
 const AppError = require("../../utils/appError.js");
 const { queueSms, deliverSms, checkSmsProvider } = require("./smsSender.js");
@@ -30,11 +31,12 @@ const customerValues = async (user) => ({
   storeLink: storeUrl(),
 });
 // "Rs.", not "₹": one ₹ would cut the room in an SMS from 160 to 70 characters.
+const smsRupees = (n) => `Rs.${Number(n || 0).toLocaleString("en-IN")}`;
 const orderValues = (order) => ({
   orderNumber: order.orderNumber,
-  total: `Rs.${Number(order.grandTotal).toLocaleString("en-IN")}`,
+  total: smsRupees(order.grandTotal),
   itemCount: String(order.items.reduce((n, i) => n + i.qty, 0)),
-  paymentMethod: order.payment?.paymentMethod === "COD" ? "Cash on delivery" : order.payment?.paymentMethod || "",
+  paymentMethod: paymentLabel(order.payment),
   trackingLink: trackingUrl(order.orderNumber),
 });
 
@@ -67,7 +69,7 @@ const welcome = (userId) =>
     return target ? { ...target, ...compose(template, await customerValues(user)) } : null;
   });
 
-const orderSms = (event, where, key) =>
+const orderSms = (event, where, key, extra = {}) =>
   queueSms(event, async () => {
     const template = await templateIfOn(event);
     if (!template) return null;
@@ -85,7 +87,7 @@ const orderSms = (event, where, key) =>
     if (order.status === "CANCELLED" && !["orderPlaced", "CANCELLED_BY_CUSTOMER", "CANCELLED_BY_STORE"].includes(event)) return null;
     // The account's own number; the delivery phone when there is none.
     const target = recipient(event, order.user, order.phone);
-    return target ? { ...target, ...compose(template, { ...(await customerValues(order.user)), ...orderValues(order) }) } : null;
+    return target ? { ...target, ...compose(template, { ...(await customerValues(order.user)), ...orderValues(order), ...extra }) } : null;
   }, { key });
 
 // ---------- the admin page ----------
@@ -93,6 +95,7 @@ const orderSms = (event, where, key) =>
 const sampleValues = async () => ({
   ...(await customerValues({ firstName: "Asha" })),
   ...orderValues({ orderNumber: "ORD00001234", grandTotal: 4597, payment: { paymentMethod: "COD" }, items: [{ qty: 3 }] }),
+  returnNumber: "RET00000012", refundAmount: smsRupees(1149),
 });
 
 /** Sends one sample SMS now. Works while SMS is off, to try things out first. */
@@ -126,4 +129,4 @@ const overview = async () => ({
   sample: await sampleValues(),
 });
 
-module.exports = { customerValues, compose, welcome, orderSms, sendTest, testProvider, overview };
+module.exports = { smsRupees, customerValues, compose, welcome, orderSms, sendTest, testProvider, overview };

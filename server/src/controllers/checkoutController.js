@@ -4,7 +4,8 @@ const { success } = require("../helpers/apiResponse");
 const checkout = async (req, res, next) => {
   try {
     const orderNumber = await checkoutService.checkout(req.body, req.user.userId);
-    return success(res, "Order placed successfully.", orderNumber, 201);
+    const online = String(req.body?.paymentMethod).toUpperCase() === "RAZORPAY";
+    return success(res, online ? "Your items are reserved. Now pay for your order." : "Order placed successfully.", orderNumber, 201);
   } catch (error) {
     next(error);
   }

@@ -2,8 +2,14 @@ const prisma = require("../config/prisma.js");
 const { formatCategoryResponse } = require("../helpers/categoryHelper.js");
 const AppError = require("../utils/appError");
 
+const { buildMediaUrl } = require("../helpers/urlHelper.js");
+const pictures = require("./pictureService.js");
 const { slugify } = require("../helpers/slug");
+const { rememberOld } = require("../helpers/oldAddresses");
 const { pageNumber, pageSizeNumber } = require("../helpers/queryNumbers");
+
+// A row as the admin pages get it: the picture as an address.
+const withUrl = (category) => ({ ...category, image: buildMediaUrl(category.image) });
 
 const getCategories = async (data,isAdmin) => {
   const page = pageNumber(data?.page);
@@ -47,6 +53,7 @@ const getCategories = async (data,isAdmin) => {
       name: true,
       description: true,
       slug: true,
+      image: true,
       ...(isAdmin && {
         isEnabled: true,
         deletedAt: true,
@@ -76,14 +83,16 @@ return {
 };
 };
 
-const createCategory = async (data) => {
+const createCategory = async (data, file) => {
   const name = String(data.name ?? "").trim();
   const slug = slugify(name);
   if (!slug) {
     throw new AppError("Category name must contain letters or numbers.", 400);
   }
+  const picture = await pictures.preparePicture("categories", file);
+  let category;
   try {
-    return await prisma.category.create({
+    category = await prisma.category.create({
       data: {
         name,
         slug,
@@ -97,6 +106,8 @@ const createCategory = async (data) => {
     }
     throw error;
   }
+  if (picture) category.image = await pictures.setPicture("categories", category.id, picture);
+  return withUrl(category);
 };
 const getCategory = async (id) => {
   const category = await validateCategoryById(id);
@@ -112,6 +123,7 @@ const getCategory = async (id) => {
       name: true,
       description: true,
       slug: true,
+      image: true,
       isEnabled: true,
       deletedAt: true,
       _count: {
@@ -124,8 +136,8 @@ const getCategory = async (id) => {
   return formatCategoryResponse(categoryObj);
 };
 
-// Only these fields can be changed; the slug follows the name.
-const updateCategory = async (id, data) => {
+// Only these fields and the picture can be changed; the slug follows the name.
+const updateCategory = async (id, data, file) => {
   const category = await validateCategoryById(id);
   if (!category) {
     throw new AppError("Category not found.", 404);
@@ -147,10 +159,14 @@ const updateCategory = async (id, data) => {
     }
     update.isEnabled = data.isEnabled;
   }
-  return prisma.category.update({
+  const picture = await pictures.preparePicture("categories", file);
+  const saved = await prisma.category.update({
     where: { id: parseInt(id) },
     data: update,
   });
+  if (saved.slug !== category.slug) await rememberOld("category", category.slug, saved.id);
+  if (picture || (data.removeImage && saved.image)) saved.image = await pictures.setPicture("categories", saved.id, picture);
+  return withUrl(saved);
 };
 
 // Soft delete: the category and its products are hidden from the store
@@ -160,12 +176,12 @@ const deleteCategory = async (id, data) => {
   if (!category) {
     throw new AppError("Category not found.", 404);
   }
-  return prisma.category.update({
+  return withUrl(await prisma.category.update({
     where: { id: parseInt(id) },
     data: {
       deletedAt: new Date(),
     },
-  });
+  }));
 };
 
 const validateCategoryById = async (id) => {
@@ -177,7 +193,7 @@ const validateCategoryById = async (id) => {
   return category;
 };
 const getProductByCategory = async (id) => {
-  return await prisma.category.findUnique({
+  const category = await prisma.category.findUnique({
     where: { id: Number(id) },
     include: {
       products: {
@@ -188,6 +204,7 @@ const getProductByCategory = async (id) => {
       },
     },
   });
+  return category && withUrl(category);
 };
 const restoreCategory = async (id) => {
   const category = await prisma.category.findUnique({
@@ -196,10 +213,10 @@ const restoreCategory = async (id) => {
   if (!category) {
     throw new AppError("Category not found.", 404);
   }
-  return prisma.category.update({
+  return withUrl(await prisma.category.update({
     where: { id: Number(id) },
     data: { deletedAt: null },
-  });
+  }));
 };
 module.exports = {
   getCategories,

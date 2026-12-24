@@ -9,7 +9,7 @@ const Row = ({ size, className }) => (
 
 // Five stars filled to the exact rating, e.g. 4.3.
 export const Stars = ({ rating, size = "w-4 h-4" }) => (
-  <span role="img" aria-label={`${rating} out of 5 stars`} className="relative inline-flex">
+  <span role="img" aria-label={`${rating} out of 5 stars`} className="relative inline-flex w-fit shrink-0">
     <Row size={size} className="text-stone-300 dark:text-stone-700" />
     <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${(rating / 5) * 100}%` }}>
       <Row size={size} className="text-amber-500" />

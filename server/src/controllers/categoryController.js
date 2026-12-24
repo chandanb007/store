@@ -11,7 +11,7 @@ const getCategories = async (req, res) => {
 const createCategory = async (req, res, next) => {
   try {
     const body = req.body; // the service builds the slug from the name
-    const category = await categoryService.createCategory(body);
+    const category = await categoryService.createCategory(body, req.file);
     return success(res, "Category created", category, 201);
   } catch (error) {
     next(error);
@@ -26,6 +26,7 @@ const updateCategory = async (req, res) => {
   const category = await categoryService.updateCategory(
     req.params.id,
     req.body,
+    req.file,
   );
   return success(res, "Category updated", category, 200);
 };
@@ -45,9 +46,9 @@ const getProductByCategory = async (req, res) => {
   return success(res, "Category products fetched.", response, 200);
 };
 const updateCategoryStatus = async (req, res) => {
-  const response = await categoryService.updateCategory(req.params.id, {
-    isEnabled: req.body.isEnabled,
-  });
+  const isEnabled = req.body?.isEnabled;
+  if (typeof isEnabled !== "boolean") throw new AppError("isEnabled must be true or false.", 400);
+  const response = await categoryService.updateCategory(req.params.id, { isEnabled });
   return success(res, "Category updated successfully.", response);
 };
 const restoreCategory = async (req, res) => {

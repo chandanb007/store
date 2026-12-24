@@ -26,3 +26,10 @@ export const resetPassword = (token, password) => api.post("/auth/reset-password
 export const logout = () => {
   localStorage.removeItem("token");
 };
+
+export const uploadMyPhoto = (file) => {
+  const form = new FormData();
+  form.append("image", file, "photo");
+  return api.post("/auth/me/photo", form, { headers: { "Content-Type": "multipart/form-data" }, timeout: 120000 });
+};
+export const removeMyPhoto = () => api.delete("/auth/me/photo");

@@ -23,7 +23,7 @@ const WishlistItem = ({ item, onMove, onRemove, busy }) => {
         {item.image ? (
           <img src={photo(item.image, 240)} alt="" loading="lazy" className={`w-full h-full object-cover ${item.available && item.qty > 0 ? "" : "opacity-50"}`} />
         ) : (
-          <Package className="w-8 h-8 text-stone-400" />
+          <Package className="w-8 h-8 text-stone-500 dark:text-stone-400" />
         )}
         <button
           type="button"
@@ -38,9 +38,9 @@ const WishlistItem = ({ item, onMove, onRemove, busy }) => {
       </div>
       <div className="flex-1 flex flex-col gap-1 p-4">
         {item.available ? (
-          <Link to={link} className="text-sm font-semibold text-stone-900 dark:text-stone-100 hover:underline">{item.title}</Link>
+          <Link to={link} className="text-sm font-semibold text-stone-900 dark:text-stone-100 hover:underline capitalize">{item.title}</Link>
         ) : (
-          <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">{item.title}</p>
+          <p className="text-sm font-semibold text-stone-900 dark:text-stone-100 capitalize">{item.title}</p>
         )}
         {item.options && <p className="text-xs text-stone-500 dark:text-stone-400">{item.options}</p>}
         {item.price != null && (
@@ -55,7 +55,7 @@ const WishlistItem = ({ item, onMove, onRemove, busy }) => {
             type="button"
             onClick={() => onMove(item)}
             disabled={busy}
-            className="mt-auto inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-bold cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+            className="btn-primary mt-auto"
           >
             <ShoppingBag className="w-3.5 h-3.5" /> Move to cart
           </button>
@@ -65,7 +65,7 @@ const WishlistItem = ({ item, onMove, onRemove, busy }) => {
   );
 };
 
-export const Wishlist = () => {
+export const Wishlist = ({ Heading = "h2" }) => {
   const { wishlist, loadWishlist, removeFromWishlist, moveToCart, currentUser } = useApp();
   const [status, setStatus] = useState("loading");
   const [busyId, setBusyId] = useState(null);
@@ -96,9 +96,9 @@ export const Wishlist = () => {
 
   return (
     <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-5 sm:p-6 rounded-2xl shadow-sm space-y-5">
-      <h2 className="font-serif text-lg font-bold text-stone-900 dark:text-white">
+      <Heading className="section-title">
         My wishlist {wishlist.length > 0 && <span className="text-stone-500 dark:text-stone-400 font-normal">({wishlist.length})</span>}
-      </h2>
+      </Heading>
 
       {!currentUser && wishlist.length > 0 && (
         <p className="text-sm text-stone-600 dark:text-stone-300">
@@ -115,16 +115,16 @@ export const Wishlist = () => {
       )}
 
       {status === "loading" && items.length === 0 && (
-        <p role="status" className="flex items-center gap-2 py-8 text-sm text-stone-500">
+        <p role="status" className="flex items-center gap-2 py-8 text-sm text-stone-500 dark:text-stone-400">
           <Loader2 className="w-4 h-4 animate-spin" /> Loading your wishlist…
         </p>
       )}
 
       {status === "ready" && items.length === 0 && (
         <div className="py-12 text-center space-y-3">
-          <Heart className="w-9 h-9 mx-auto text-stone-300 dark:text-stone-600" />
+          <Heart className="w-9 h-9 mx-auto text-stone-300 dark:text-stone-400" />
           <p className="text-sm text-stone-500 dark:text-stone-400">Nothing saved yet. Tap the heart on a product to keep it here.</p>
-          <Link to="/shop" className="inline-block px-4 py-2.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 font-bold text-xs">
+          <Link to="/shop" className="btn-primary capitalize">
             Browse products
           </Link>
         </div>
@@ -150,6 +150,6 @@ export const Wishlist = () => {
 // /wishlist: works signed in or out.
 export const WishlistPage = () => (
   <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-    <Wishlist />
+    <Wishlist Heading="h1" />
   </div>
 );

@@ -7,11 +7,11 @@ const { deliver } = require("../notifications/mailer.js");
 const { deliverSms } = require("../notifications/smsSender.js");
 const { checkAudience, resolveAudience } = require("./audience.js");
 const { PLACEHOLDERS, SAMPLE, checkChannel, checkContent, composeFor } = require("./content.js");
+const { pageNumber } = require("../../helpers/queryNumbers.js");
 const { wake, blockedReason, RATE } = require("./campaignSender.js");
 
 const PAGE_SIZE = 20;
 const RECIPIENT_STATUSES = ["QUEUED", "SENDING", "SENT", "SAVED", "FAILED", "UNSURE", "SKIPPED"];
-const page = (value) => Math.max(1, Math.floor(Number(value)) || 1);
 
 const countsFor = async (ids) => {
   const rows = ids.length
@@ -42,7 +42,7 @@ const channelInfo = async () => {
 };
 
 const list = async (query = {}) => {
-  const current = page(query.page);
+  const current = pageNumber(query.page);
   const [total, campaigns, channels] = await Promise.all([
     prisma.campaign.count(),
     prisma.campaign.findMany({ orderBy: { id: "desc" }, skip: (current - 1) * PAGE_SIZE, take: PAGE_SIZE }),
@@ -54,7 +54,7 @@ const list = async (query = {}) => {
 
 const recipients = async (id, query = {}) => {
   const campaign = await find(id);
-  const current = page(query.page);
+  const current = pageNumber(query.page);
   const where = { campaignId: campaign.id, ...(RECIPIENT_STATUSES.includes(query.status) ? { status: query.status } : {}) };
   const [total, rows] = await Promise.all([
     prisma.campaignRecipient.count({ where }),

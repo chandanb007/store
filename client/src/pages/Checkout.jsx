@@ -1,3 +1,5 @@
+import { optionLabel } from "../components/OptionPicker.jsx";
+import { PolicyLinks } from "../components/PolicyLinks.jsx";
 import React,{ useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { photo } from "../utils/photo.js";
 import { Link,useNavigate } from "react-router-dom";
@@ -47,6 +49,11 @@ const Step = ({ number,title,done,children,aside }) => (
 
 /* -------------------------------------------------------------------- Page */
 
+const PAYMENT_OPTIONS = {
+  COD: { icon: Banknote, tone: "text-emerald-600", label: "Cash on delivery", hint: (total) => `Pay ${total} by cash or UPI when your order arrives.` },
+  RAZORPAY: { icon: CreditCard, tone: "text-gold-700 dark:text-gold-400", label: "Pay online", hint: () => "UPI, card, net banking or wallet, through Razorpay." },
+};
+
 export const Checkout = () => {
   const {
     currentUser,
@@ -66,7 +73,7 @@ export const Checkout = () => {
   const [selectedId,setSelectedId] = useState(null);
   const [formMode,setFormMode] = useState(null); // null | "new" | address id being edited
   const [savingAddress,setSavingAddress] = useState(false);
-  const [paymentMethod,setPaymentMethod] = useState("COD");
+  const [chosenMethod,setPaymentMethod] = useState(null);
   const [placing,setPlacing] = useState(false);
   const [orderError,setOrderError] = useState("");
   const placingRef = useRef(false);
@@ -155,6 +162,9 @@ export const Checkout = () => {
   /* --------------------------------------------------------------- Order */
 
   const summary = data?.summary;
+  // The first one offered, until the shopper picks another.
+  const paymentMethod = data?.paymentMethods.includes(chosenMethod) ? chosenMethod : data?.paymentMethods[0];
+  const payOnline = paymentMethod === "RAZORPAY";
   const items = data?.items ?? [];
   const selectedAddress = addresses.find((a) => a.id === selectedId);
   const itemIssues = items.filter((item) => item.issue);
@@ -184,7 +194,8 @@ export const Checkout = () => {
       expectedTotal: summary.grandTotal,
     });
     if (result?.orderNumber) {
-      navigate(`/success/${result.orderNumber}`,{ replace: true });
+      if (payOnline) navigate(`/pay/${result.orderNumber}`,{ replace: true,state: { payNow: true } });
+      else navigate(`/success/${result.orderNumber}`,{ replace: true });
       return;
     }
     setOrderError(result?.error ?? "We couldn't place your order.");
@@ -209,18 +220,18 @@ export const Checkout = () => {
   if (!currentUser) {
     return (
       <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-5">
-        <LogIn className="w-10 h-10 mx-auto text-gold-600" />
-        <h1 className="font-serif text-2xl font-bold text-stone-900 dark:text-stone-100">Sign in to check out</h1>
+        <LogIn className="w-10 h-10 mx-auto text-gold-700 dark:text-gold-400" />
+        <h1 className="page-title">Sign in to check out</h1>
         <p className="text-sm text-stone-500 dark:text-stone-400">
           {guestCount
             ? `Your ${guestCount} item${guestCount === 1 ? " stays" : "s stay"} in your cart: they'll be added to your account when you sign in.`
             : "Sign in to see your cart and place an order."}
         </p>
-        <div className="flex justify-center gap-3">
-          <Link to="/account?next=/checkout" className="px-5 py-2.5 rounded-xl bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 text-sm font-bold">
+        <div className="flex flex-wrap justify-center gap-3">
+          <Link to="/account?next=/checkout" className="btn-primary">
             Sign in or create an account
           </Link>
-          <Link to="/cart" className="px-5 py-2.5 rounded-xl border border-stone-300 dark:border-stone-700 text-sm font-semibold text-stone-700 dark:text-stone-200">
+          <Link to="/cart" className="btn-outline capitalize">
             Back to cart
           </Link>
         </div>
@@ -230,7 +241,7 @@ export const Checkout = () => {
 
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto px-4 py-24 flex items-center justify-center gap-3 text-stone-500" aria-busy="true">
+      <div className="max-w-6xl mx-auto px-4 py-24 flex items-center justify-center gap-3 text-stone-500 dark:text-stone-400" aria-busy="true">
         <Loader2 className="w-5 h-5 animate-spin" /> Loading checkout…
       </div>
     );
@@ -241,7 +252,7 @@ export const Checkout = () => {
       <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
         <AlertTriangle className="w-10 h-10 mx-auto text-amber-500" />
         <p className="text-sm text-stone-600 dark:text-stone-300">{loadError}</p>
-        <button type="button" onClick={() => window.location.reload()} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-stone-300 text-sm font-semibold">
+        <button type="button" onClick={() => window.location.reload()} className="btn-outline">
           <RefreshCw className="w-4 h-4" /> Try again
         </button>
       </div>
@@ -252,9 +263,9 @@ export const Checkout = () => {
     return (
       <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
         <Package className="w-10 h-10 mx-auto text-stone-300" />
-        <h1 className="font-serif text-2xl font-bold text-stone-900 dark:text-stone-100">Your cart is empty</h1>
-        <p className="text-sm text-stone-500">Add something you love, then come back to check out.</p>
-        <Link to="/shop" className="inline-block px-5 py-2.5 rounded-xl bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 text-sm font-bold">
+        <h1 className="page-title">Your cart is empty</h1>
+        <p className="text-sm text-stone-500 dark:text-stone-400">Add something you love, then come back to check out.</p>
+        <Link to="/shop" className="btn-primary capitalize">
           Continue shopping
         </Link>
       </div>
@@ -266,14 +277,14 @@ export const Checkout = () => {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-stone-800 dark:text-stone-100">
       <div className="flex items-center justify-between mb-6">
-        <Link to="/cart" className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-stone-500 hover:text-stone-900 dark:hover:text-stone-200">
+        <Link to="/cart" className="inline-flex items-center gap-2 py-2.5 text-sm font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-200 capitalize">
           <ArrowLeft className="w-4 h-4" /> Back to cart
         </Link>
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
           <ShieldCheck className="w-4 h-4" /> Secure checkout
         </span>
       </div>
-      <h1 className="font-serif text-3xl font-bold text-stone-900 dark:text-white mb-6">Checkout</h1>
+      <h1 className="page-title mb-6">Checkout</h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-5">
@@ -314,26 +325,26 @@ export const Checkout = () => {
                       <span className={`mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 ${selectedId === address.id ? "border-gold-600 bg-gold-600 shadow-[inset_0_0_0_2px_white] dark:shadow-[inset_0_0_0_2px_#1c1917]" : "border-stone-400"}`} />
                       <div className="min-w-0 flex-1 text-sm">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-stone-900 dark:text-stone-100">{[address.firstName,address.lastName].filter(Boolean).join(" ")}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                          <span className="font-semibold text-stone-900 dark:text-stone-100 capitalize">{[address.firstName,address.lastName].filter(Boolean).join(" ")}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-xs font-semibold text-stone-700 dark:text-stone-300 capitalize">
                             {address.label || { HOME: "Home",OFFICE: "Work",OTHER: "Other" }[address.type] || address.type}
                           </span>
-                          {address.isDefault && <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Default</span>}
+                          {address.isDefault && <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Default</span>}
                         </div>
                         <p className="mt-1 text-stone-600 dark:text-stone-300">
                           {[address.address1,address.address2].filter(Boolean).join(", ")}, {address.city}, {address.state} {address.postalCode}
                         </p>
-                        <p className="text-stone-500 text-xs mt-0.5">Phone {address.mobile}</p>
-                        <div className="flex flex-wrap gap-3 mt-2 text-xs font-semibold" onClick={(e) => e.stopPropagation()}>
-                          <button type="button" onClick={() => setFormMode(address.id)} className="inline-flex items-center gap-1 text-stone-600 dark:text-stone-300 hover:underline">
+                        <p className="text-stone-600 dark:text-stone-400 mt-0.5">Phone {address.mobile}</p>
+                        <div className="flex flex-wrap gap-x-4 mt-1 text-sm font-medium" onClick={(e) => e.stopPropagation()}>
+                          <button type="button" onClick={() => setFormMode(address.id)} className="inline-flex items-center gap-1 py-2 text-stone-600 dark:text-stone-300 hover:underline">
                             <Pencil className="w-3 h-3" /> Edit
                           </button>
                           {!address.isDefault && (
-                            <button type="button" onClick={() => makeDefault(address)} className="inline-flex items-center gap-1 text-stone-600 dark:text-stone-300 hover:underline">
+                            <button type="button" onClick={() => makeDefault(address)} className="inline-flex items-center gap-1 py-2 text-stone-600 dark:text-stone-300 hover:underline">
                               <Star className="w-3 h-3" /> Make default
                             </button>
                           )}
-                          <button type="button" onClick={() => removeAddress(address)} className="inline-flex items-center gap-1 text-red-600 hover:underline">
+                          <button type="button" onClick={() => removeAddress(address)} className="inline-flex items-center gap-1 py-2 text-red-700 dark:text-red-400 hover:underline">
                             <Trash2 className="w-3 h-3" /> Delete
                           </button>
                         </div>
@@ -354,7 +365,7 @@ export const Checkout = () => {
                 />
               )}
               {!canAddAddress && formMode === null && (
-                <p className="text-[11px] text-stone-400">You've saved {MAX_ADDRESSES} addresses, the most allowed. Delete one to add another.</p>
+                <p className="text-xs text-stone-500 dark:text-stone-400">You've saved {MAX_ADDRESSES} addresses, the most allowed. Delete one to add another.</p>
               )}
             </div>
           </Step>
@@ -362,24 +373,24 @@ export const Checkout = () => {
           {/* 2. Payment */}
           <Step number={2} title="Payment" done>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Payment method">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={paymentMethod === "COD"}
-                onClick={() => setPaymentMethod("COD")}
-                className={`p-4 rounded-xl border text-left ${paymentMethod === "COD" ? "border-gold-500 ring-2 ring-gold-500/25" : "border-stone-200 dark:border-stone-700"}`}
-              >
-                <span className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
-                  <Banknote className="w-4 h-4 text-emerald-600" /> Cash on delivery
-                </span>
-                <span className="block mt-1 text-xs text-stone-500">Pay {rupees(summary.grandTotal)} by cash or UPI when your order arrives.</span>
-              </button>
-              <div className="p-4 rounded-xl border border-dashed border-stone-200 dark:border-stone-700 text-left opacity-60" aria-disabled="true">
-                <span className="flex items-center gap-2 text-sm font-semibold text-stone-500">
-                  <CreditCard className="w-4 h-4" /> Cards, UPI & net banking
-                </span>
-                <span className="block mt-1 text-xs text-stone-400">Online payment is coming soon.</span>
-              </div>
+              {data.paymentMethods.map((key) => {
+                const { icon: Icon, tone, label, hint } = PAYMENT_OPTIONS[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentMethod === key}
+                    onClick={() => setPaymentMethod(key)}
+                    className={`p-4 rounded-xl border text-left cursor-pointer ${paymentMethod === key ? "border-gold-500 ring-2 ring-gold-500/25" : "border-stone-200 dark:border-stone-700"}`}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
+                      <Icon className={`w-4 h-4 ${tone}`} /> {label}
+                    </span>
+                    <span className="normal-case block mt-1 text-xs text-stone-500 dark:text-stone-400">{hint(rupees(summary.grandTotal))}</span>
+                  </button>
+                );
+              })}
             </div>
           </Step>
 
@@ -401,18 +412,18 @@ export const Checkout = () => {
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <Link to={`/product/${item.product.id}?option=${item.variant.id}`} className="block text-sm font-semibold text-stone-900 dark:text-stone-100 truncate hover:underline">
+                    <Link to={`/product/${item.product.id}?option=${item.variant.id}`} className="block text-sm font-semibold text-stone-900 dark:text-stone-100 truncate hover:underline capitalize">
                       {item.product.title}
                     </Link>
-                    <p className="text-[11px] text-stone-400 font-mono">{item.variant.sku}</p>
-                    <p className="text-xs text-stone-500">
+                    <p className="text-xs text-stone-600 dark:text-stone-400">{optionLabel(item.variant)}</p>
+                    <p className="text-xs text-stone-500 dark:text-stone-400">
                       {item.qty} × {rupees(item.unitPrice)}
                       {item.variant.discountedPrice && item.variant.discountedPrice < item.variant.price && (
-                        <span className="ml-1.5 line-through text-stone-400">{rupees(item.variant.price)}</span>
+                        <span className="ml-1.5 line-through text-stone-500 dark:text-stone-400">{rupees(item.variant.price)}</span>
                       )}
                     </p>
                     {item.issue && (
-                      <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-red-600">
+                      <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-red-600">
                         <AlertTriangle className="w-3 h-3" /> {item.issue}
                       </p>
                     )}
@@ -431,7 +442,7 @@ export const Checkout = () => {
 
             <dl className="space-y-2.5 text-sm">
               <div className="flex justify-between">
-                <dt className="text-stone-500">Items ({summary.itemCount})</dt>
+                <dt className="text-stone-500 dark:text-stone-400">Items ({summary.itemCount})</dt>
                 <dd className="tabular-nums">{rupees(summary.subTotal)}</dd>
               </div>
 
@@ -448,12 +459,12 @@ export const Checkout = () => {
                       {summary.discount ? `−${rupees(summary.discount)}` : summary.coupon.discountType === "FREE_SHIPPING" && !couponIssue ? "Free delivery" : "—"}
                     </dd>
                   </div>
-                  {couponIssue && <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">{couponIssue}</p>}
+                  {couponIssue && <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">{couponIssue}</p>}
                 </div>
               )}
 
               <div className="flex justify-between">
-                <dt className="text-stone-500 flex items-center gap-1.5"><Truck className="w-3.5 h-3.5" /> Delivery</dt>
+                <dt className="text-stone-500 dark:text-stone-400 flex items-center gap-1.5"><Truck className="w-3.5 h-3.5" /> Delivery</dt>
                 <dd className="tabular-nums">{summary.shipping ? rupees(summary.shipping) : <span className="font-semibold text-emerald-700 dark:text-emerald-400">Free</span>}</dd>
               </div>
 
@@ -461,8 +472,9 @@ export const Checkout = () => {
                 <dt className="font-bold text-stone-900 dark:text-stone-100">Total</dt>
                 <dd className="text-xl font-bold tabular-nums text-stone-900 dark:text-stone-100">{rupees(summary.grandTotal)}</dd>
               </div>
+              {data.pricesIncludeGst && <p className="text-right text-xs text-stone-500 dark:text-stone-400">Prices include GST</p>}
               {summary.totalSavings > 0 && (
-                <p className="text-right text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">You save {rupees(summary.totalSavings)}</p>
+                <p className="text-right text-xs font-semibold text-emerald-700 dark:text-emerald-400">You save {rupees(summary.totalSavings)}</p>
               )}
             </dl>
 
@@ -485,15 +497,16 @@ export const Checkout = () => {
               type="button"
               onClick={submitOrder}
               disabled={Boolean(blocker) || placing}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-gold-500 hover:bg-gold-600 text-stone-950 text-sm font-bold uppercase tracking-wider disabled:bg-stone-200 disabled:text-stone-500 dark:disabled:bg-stone-800 disabled:cursor-not-allowed"
+              className="btn-primary w-full"
             >
               {placing ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              {placing ? "Placing your order…" : `Place order · ${rupees(summary.grandTotal)}`}
+              {placing ? "Placing your order…" : `${payOnline ? "Continue to payment" : "Place order"} · ${rupees(summary.grandTotal)}`}
             </button>
-            {blocker && <p className="text-center text-[11px] text-amber-700 dark:text-amber-400">{blocker}</p>}
-            <p className="text-center text-[11px] text-stone-400">
-              You'll pay {rupees(summary.grandTotal)} when the order is delivered.
+            {blocker && <p className="text-center text-xs text-amber-700 dark:text-amber-400">{blocker}</p>}
+            <p className="text-center text-xs text-stone-500 dark:text-stone-400">
+              {payOnline ? `You'll pay ${rupees(summary.grandTotal)} in the next step.` : `You'll pay ${rupees(summary.grandTotal)} when the order is delivered.`}
             </p>
+            <PolicyLinks before="By placing your order you agree to our" keys={["terms", "refunds", "shipping"]} className="text-center text-xs text-stone-500 dark:text-stone-400" />
           </div>
         </aside>
       </div>

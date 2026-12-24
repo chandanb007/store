@@ -116,17 +116,17 @@ export const ReportsHub = () => {
 
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <h1 className="font-serif text-xl font-bold text-stone-900 dark:text-white flex items-center gap-2">
-                        <BarChart3 className="w-5 h-5 text-gold-600" />
+                    <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+                        <BarChart3 className="w-5 h-5 text-gold-700 dark:text-gold-400" />
                         Reports Hub
                     </h1>
-                    <p className="text-xs text-stone-400">{current.blurb}</p>
+                    <p className="text-xs text-stone-500 dark:text-stone-400">{current.blurb}</p>
                 </div>
                 <div className="flex items-center gap-2 no-print">
-                    <button type="button" onClick={load} title="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 hover:text-gold-600">
+                    <button type="button" onClick={load} title="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:text-gold-700">
                         <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                     </button>
-                    <button type="button" onClick={() => window.print()} title="Print or save as PDF" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 hover:text-gold-600">
+                    <button type="button" onClick={() => window.print()} title="Print or save as PDF" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:text-gold-700">
                         <Printer className="w-4 h-4" />
                     </button>
                 </div>
@@ -153,8 +153,8 @@ export const ReportsHub = () => {
             </div>
 
             {/* Filters: one row above the charts */}
-            <div className="flex flex-wrap items-end gap-3 p-3 rounded-2xl border border-stone-200/60 dark:border-stone-800/50 bg-white dark:bg-stone-900/60 no-print">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-stone-400">
+            <div className="flex flex-wrap items-end gap-3 p-3 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 no-print">
+                <label className="text-xs font-semibold text-stone-500 dark:text-stone-400 capitalize">
                     Period
                     <select
                         value={preset}
@@ -171,7 +171,7 @@ export const ReportsHub = () => {
                         <option value="custom">Custom dates</option>
                     </select>
                 </label>
-                <label className="text-[10px] font-bold uppercase tracking-widest text-stone-400">
+                <label className="text-xs font-semibold text-stone-500 dark:text-stone-400 capitalize">
                     From
                     <input
                         type="date"
@@ -181,7 +181,7 @@ export const ReportsHub = () => {
                         className="mt-1 block h-8 px-2 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs normal-case tracking-normal text-stone-700 dark:text-stone-200"
                     />
                 </label>
-                <label className="text-[10px] font-bold uppercase tracking-widest text-stone-400">
+                <label className="text-xs font-semibold text-stone-500 dark:text-stone-400 capitalize">
                     To
                     <input
                         type="date"
@@ -191,7 +191,7 @@ export const ReportsHub = () => {
                         className="mt-1 block h-8 px-2 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs normal-case tracking-normal text-stone-700 dark:text-stone-200"
                     />
                 </label>
-                <label className="text-[10px] font-bold uppercase tracking-widest text-stone-400">
+                <label className="text-xs font-semibold text-stone-500 dark:text-stone-400 capitalize">
                     Group by
                     <select
                         value={groupBy}
@@ -205,7 +205,7 @@ export const ReportsHub = () => {
                     </select>
                 </label>
                 {showData && (
-                    <p className="ml-auto text-[11px] text-stone-400 text-right">
+                    <p className="ml-auto text-xs text-stone-500 dark:text-stone-400 text-right">
                         {data.range.from} to {data.range.to} ({data.range.days} days), by {data.range.granularity}
                         <br />
                         compared with {data.range.previousFrom} to {data.range.previousTo} • updated {dateTime(data.generatedAt)}
@@ -221,7 +221,7 @@ export const ReportsHub = () => {
 
             {!showData ? (
                 !error && (
-                    <div className="py-24 flex items-center justify-center gap-2 text-stone-400">
+                    <div className="py-24 flex items-center justify-center gap-2 text-stone-500 dark:text-stone-400">
                         <Loader2 className="w-5 h-5 animate-spin" /> Building the report...
                     </div>
                 )

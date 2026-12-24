@@ -1,9 +1,12 @@
+const { buildMediaUrl } = require("./urlHelper.js");
+
 const formatCategoryResponse = (categories) => {
     if (categories.map !== undefined) {
       return categories.map((category) => ({
         id: category.id,
         name: category.name,
         description: category.description,
+        image: buildMediaUrl(category.image),
        ...(category?.deletedAt && {
              deletedAt: category.deletedAt,
         }), 
@@ -17,6 +20,7 @@ const formatCategoryResponse = (categories) => {
         id: categories.id,
         name: categories.name,
         description: categories.description,
+        image: buildMediaUrl(categories.image),
         slug: categories.slug,
         ...(categories?.deletedAt && {
              deletedAt: categories.deletedAt,

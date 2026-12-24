@@ -25,4 +25,6 @@ const fill = (template, values) =>
     return value && typeof value === "object" && "html" in value ? value.html : escapeHtml(value);
   });
 
-module.exports = { load, fill, raw, escapeHtml };
+const forgetTemplates = () => cache.clear();
+
+module.exports = { load, forgetTemplates, fill, raw, escapeHtml };

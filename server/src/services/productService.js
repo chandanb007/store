@@ -5,7 +5,9 @@ const { buildMediaUrl } = require("../helpers/urlHelper.js");
 const { hasInventoryHistory } = require("../helpers/inventoryHelper.js");
 const { hasOrderHistory } = require("../helpers/orderHelper.js");
 const AppError = require("../utils/appError.js");
+const { readRate, readHsn } = require("./businessService.js");
 const { slugify } = require("../helpers/slug.js");
+const { findOld, rememberOld } = require("../helpers/oldAddresses.js");
 const { MAX_INT, pageNumber, pageSizeNumber, filterNumber } = require("../helpers/queryNumbers.js");
 const { productSchema } = require("../validators/productValidator.js");
 const { getRatings } = require("./reviewService.js");
@@ -132,12 +134,15 @@ const getProducts = async (data,isAdmin,only = {}) => {
       categoryId: true,
       ...(isAdmin && {
           isEnabled: true,
-          deletedAt: true,          
+          deletedAt: true,
+          hsnCode: true,
+          gstRate: true,
         }
       ),
       category: {
         select: {
           name: true,
+          slug: true,
         },
       },
       productMedia: {
@@ -241,14 +246,10 @@ const getProducts = async (data,isAdmin,only = {}) => {
     orderBy,
   });
 
-  /*
-   * Calculate summaries.
-   *
-   * You can optimize these later to use only the
-   * products returned by the current page.
-   */
-  const stockSummary = await productStockSummary(prisma);
-  const priceSummary = await productPriceSummary(prisma);
+  // Of the options being shown: shoppers don't see switched-off ones.
+  const summarised = { ...whereVariant, productId: { in: products.map((product) => product.id) } };
+  const stockSummary = await productStockSummary(prisma, summarised);
+  const priceSummary = await productPriceSummary(prisma, summarised);
   const ratings = await getRatings(products.map((product) => product.id));
 
   const stockMap = Object.fromEntries(
@@ -359,8 +360,10 @@ const getShopProducts = async (query = {}) => {
   const search = String(query.search ?? "").trim();
   const limit = (value) => (value === undefined || value === "" || Number.isNaN(Number(value)) ? null : Number(value));
   const [min, max] = [query.minPrice, query.maxPrice].map(limit);
-  // An id, or a name as older links have it.
+  // Its web address, or as older links have it: its id, name or earlier address.
   const wanted = String(query.category ?? "").trim().toLowerCase();
+  const renamed = findOld("category", wanted);
+  const isWanted = ({ id, name, slug }) => [String(id), name.toLowerCase(), slug].includes(wanted);
 
   const rows = await prisma.product.findMany({
     where: {
@@ -371,9 +374,8 @@ const getShopProducts = async (query = {}) => {
     },
     select: {
       id: true,
-      category: { select: { id: true, name: true } },
+      category: { select: { id: true, name: true, slug: true, image: true } },
       variants: { where: { isEnabled: true, deletedAt: null }, select: { price: true, discountedPrice: true } },
-      productMedia: { where: { owner: "PRODUCT" }, orderBy: { isPrimary: "desc" }, take: 1, select: { isPrimary: true, media: { select: { url: true } } } },
     },
     orderBy: { id: "desc" },
   });
@@ -382,17 +384,17 @@ const getShopProducts = async (query = {}) => {
     .map((row) => ({ ...row, price: lowestPrice(row.variants), rating: null, reviewCount: 0, ...ratings[row.id] }))
     .filter((row) => (min === null || (row.price !== null && row.price >= min)) && (max === null || (row.price !== null && row.price <= max)));
 
-  // Categories that have something to show, with a product's picture.
+  // Categories that have something to show.
   const categories = new Map();
-  for (const { category, productMedia } of inPrice) {
-    const entry = categories.get(category.id) ?? { ...category, count: 0, image: null };
+  for (const { category } of inPrice) {
+    const entry = categories.get(category.id) ?? { ...category, count: 0, image: buildMediaUrl(category.image) };
     entry.count += 1;
-    entry.image ??= buildMediaUrl(productMedia[0]?.media.url);
     categories.set(category.id, entry);
   }
 
+  const known = rows.some((row) => isWanted(row.category));
   const matches = inPrice
-    .filter((row) => !wanted || String(row.category.id) === wanted || row.category.name.toLowerCase() === wanted)
+    .filter((row) => !wanted || (known ? isWanted(row.category) : row.category.id === renamed))
     .sort(Object.hasOwn(SHOP_SORTS, query.sort ?? "") ? SHOP_SORTS[query.sort] : SHOP_SORTS.newest);
   const ids = matches.slice((page - 1) * pageSize, page * pageSize).map((row) => row.id);
   const { products } = ids.length ? await getProducts({ pageSize: 100 }, false, { id: { in: ids } }) : { products: [] };
@@ -412,6 +414,11 @@ const getPublicProduct = async (key) => {
     const { products } = await getProducts({}, false, only);
     if (products.length) return products[0];
   }
+  const renamed = findOld("product", key);
+  if (renamed) {
+    const { products } = await getProducts({}, false, { id: renamed });
+    if (products.length) return products[0];
+  }
   throw new AppError("Product not found.", 404);
 };
 
@@ -426,6 +433,8 @@ const toProductData = (body) => {
   if (!slug) {
     throw new AppError("Title must contain letters or numbers.", 400);
   }
+  if (value.gstRate !== undefined) value.gstRate = readRate(value.gstRate);
+  if (value.hsnCode !== undefined) value.hsnCode = readHsn(value.hsnCode);
   return { ...value, slug };
 };
 
@@ -873,6 +882,7 @@ const updateProduct = async (id, body, files) => {
   const variantData = toVariantList(variants);
 
   const filesToDelete = [];
+  let oldSlug;
 
   const product = await prisma.$transaction(
     async (tx) => {
@@ -890,6 +900,7 @@ const updateProduct = async (id, body, files) => {
       } else {
         await requireFreeTitle(tx, productData.title, productId);
         productData.slug = await freeSlug(tx, productData.slug, productId);
+        oldSlug = existing.slug;
       }
 
       // 1. Update product
@@ -1028,6 +1039,7 @@ const updateProduct = async (id, body, files) => {
   for (const filePath of filesToDelete) {
     await mediaService.deleteMediaFile(filePath);
   }
+  if (oldSlug && oldSlug !== product.slug) await rememberOld("product", oldSlug, productId);
   return product;
 };
 const inventoryHistory = async (id) => {

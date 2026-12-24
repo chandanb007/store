@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { AdminLink } from "../../../components/AdminLink.jsx";
 import { ArrowLeft, Mail, MessageSquareText, Save, Send, Trash2, Users } from "lucide-react";
 import { useApp } from "../../../contexts/AppContext.jsx";
 import * as campaignService from "../../../services/admin/campaignService.js";
@@ -158,7 +158,7 @@ export const CampaignEditor = ({ campaign, channels, onBack, onSaved }) => {
 
   return (
     <div className="space-y-4">
-      <button type="button" onClick={leave} className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 dark:text-stone-300 hover:text-gold-600 cursor-pointer">
+      <button type="button" onClick={leave} className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 dark:text-stone-300 hover:text-gold-700 cursor-pointer">
         <ArrowLeft className="w-4 h-4" /> All bulk messages
       </button>
 
@@ -175,13 +175,13 @@ export const CampaignEditor = ({ campaign, channels, onBack, onSaved }) => {
               {[["EMAIL", Mail], ["SMS", MessageSquareText]].map(([key, Icon]) => (
                 <label key={key} className={`flex items-center gap-2 p-3 rounded-xl border text-sm font-semibold cursor-pointer text-stone-900 dark:text-stone-100 ${form.channel === key ? "border-gold-500 bg-gold-50/60 dark:bg-gold-900/20 ring-2 ring-gold-500/20" : "border-stone-200 dark:border-stone-700"}`}>
                   <input type="radio" name="channel" checked={form.channel === key} onChange={() => change({ channel: key })} className="accent-gold-500" />
-                  <Icon className="w-4 h-4 text-gold-600" /> {CHANNEL[key]}
+                  <Icon className="w-4 h-4 text-gold-700 dark:text-gold-400" /> {CHANNEL[key]}
                 </label>
               ))}
             </div>
             {channel.blocked ? (
               <p className="mt-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-900 text-xs">
-                Can't be sent right now: {channel.blocked} You can still write and save it. <Link to="/admin/notifications" className="underline font-semibold">Notification settings</Link>
+                Can't be sent right now: {channel.blocked} You can still write and save it. <AdminLink to="/admin/notifications" className="underline font-semibold">Notification settings</AdminLink>
               </p>
             ) : (
               <p className={hintClass}>Goes through {PROVIDER[channel.provider] ?? channel.provider}.</p>
@@ -212,7 +212,7 @@ export const CampaignEditor = ({ campaign, channels, onBack, onSaved }) => {
               )}
             </div>
             <div className="mt-2 text-xs text-stone-600 dark:text-stone-300 flex gap-1.5" aria-live="polite">
-              <Users className="w-4 h-4 shrink-0 text-gold-600" />
+              <Users className="w-4 h-4 shrink-0 text-gold-700 dark:text-gold-400" />
               {!audience ? "Counting..." : audience.error ? <span className="text-red-700 dark:text-red-400">{audience.error}</span> : (
                 <span>
                   <strong>{customers(audience.recipients)}</strong> will get it.
@@ -281,7 +281,7 @@ export const CampaignEditor = ({ campaign, channels, onBack, onSaved }) => {
         <div className="space-y-4">
           <section className={`${panelClass} overflow-hidden`} aria-label="Preview">
             <div className="px-4 py-3 border-b border-stone-200 dark:border-stone-800 text-sm">
-              <span className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Preview</span>
+              <span className="text-xs font-semibold text-stone-500 dark:text-stone-400">Preview</span>
               {email && <p className="truncate font-semibold text-stone-900 dark:text-stone-100">{preview.subject ?? ""}</p>}
             </div>
             {preview.error ? (

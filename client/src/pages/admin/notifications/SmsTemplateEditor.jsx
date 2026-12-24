@@ -154,7 +154,7 @@ export const SmsTemplateEditor = ({ template, sample, providerName, channelOn, o
 
       <div className="space-y-4">
         <section className={`${panelClass} p-5`} aria-label="Preview">
-          <p className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-3">Preview</p>
+          <p className="text-xs font-semibold text-stone-500 dark:text-stone-400 mb-3">Preview</p>
           <p className="max-w-xs px-4 py-3 rounded-2xl rounded-bl-sm bg-stone-100 dark:bg-stone-800 text-sm leading-relaxed text-stone-900 dark:text-stone-100 whitespace-pre-wrap break-words">{text}</p>
           <p className="mt-3 text-xs text-stone-600 dark:text-stone-300">
             {size.length} characters: charged as <strong>{size.parts} SMS</strong> with these sample details.

@@ -115,11 +115,11 @@ export const hoursLabel = (hours) => {
 /* -------------------------------------------------------------- Layout bits */
 
 export const Section = ({ title,description,actions,children }) => (
-    <section className="viz-root rounded-2xl border border-stone-200/60 dark:border-stone-800/50 bg-white dark:bg-stone-900/60 shadow-xs">
+    <section className="viz-root rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
             <div>
                 <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">{title}</h3>
-                {description && <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">{description}</p>}
+                {description && <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">{description}</p>}
             </div>
             {actions && <div className="flex items-center gap-2 no-print">{actions}</div>}
         </div>
@@ -130,11 +130,11 @@ export const Section = ({ title,description,actions,children }) => (
 // Change vs the previous period. `goodWhenUp` false for things like cancellations.
 export const Delta = ({ change,goodWhenUp = true }) => {
     if (change === null || change === undefined) {
-        return <span className="text-[11px] text-stone-400">no earlier data</span>;
+        return <span className="text-xs text-stone-500 dark:text-stone-400">no earlier data</span>;
     }
     if (change === 0) {
         return (
-            <span className="inline-flex items-center gap-0.5 text-[11px] text-stone-500">
+            <span className="inline-flex items-center gap-0.5 text-xs text-stone-500 dark:text-stone-400">
                 <Minus className="w-3 h-3" /> no change
             </span>
         );
@@ -143,21 +143,21 @@ export const Delta = ({ change,goodWhenUp = true }) => {
     const good = up === goodWhenUp;
     const Icon = up ? ArrowUpRight : ArrowDownRight;
     return (
-        <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${good ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+        <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${good ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
             <Icon className="w-3 h-3" />
             {Math.abs(change)}%
-            <span className="font-normal text-stone-400 ml-0.5">vs previous</span>
+            <span className="font-normal text-stone-500 dark:text-stone-400 ml-0.5">vs previous</span>
         </span>
     );
 };
 
 export const Kpi = ({ label,value,change,goodWhenUp,hint }) => (
-    <div className="viz-root p-4 rounded-2xl border border-stone-200/60 dark:border-stone-800/50 bg-white dark:bg-stone-900/60">
-        <div className="text-[10px] font-bold uppercase tracking-widest text-stone-400">{label}</div>
-        <div className="mt-1.5 text-2xl font-bold tabular-nums text-stone-900 dark:text-stone-100">{value}</div>
+    <div className="viz-root p-4 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900">
+        <div className="capitalize text-xs font-semibold text-stone-500 dark:text-stone-400">{label}</div>
+        <div className="mt-1.5 text-xl font-bold tabular-nums tracking-tight text-stone-900 dark:text-stone-100">{value}</div>
         <div className="mt-1 min-h-4">
             {change !== undefined ? <Delta change={change} goodWhenUp={goodWhenUp} /> : null}
-            {hint && <div className="text-[11px] text-stone-400">{hint}</div>}
+            {hint && <div className="text-xs text-stone-500 dark:text-stone-400">{hint}</div>}
         </div>
     </div>
 );
@@ -176,7 +176,7 @@ export const StockState = ({ state }) => {
     const meta = STATES[state] ?? STATES.OK;
     const Icon = meta.icon;
     return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-700 dark:text-stone-200">
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-700 dark:text-stone-200">
             <Icon className="w-3.5 h-3.5" style={{ color: meta.color }} />
             {meta.label}
         </span>
@@ -184,7 +184,7 @@ export const StockState = ({ state }) => {
 };
 
 export const Empty = ({ children = "Nothing in this period." }) => (
-    <div className="py-10 text-center text-sm text-stone-400">{children}</div>
+    <div className="py-10 text-center text-sm text-stone-500 dark:text-stone-400">{children}</div>
 );
 
 /* ------------------------------------------------------------- CSV export */
@@ -216,7 +216,7 @@ export const CsvButton = ({ onClick }) => (
     <button
         type="button"
         onClick={onClick}
-        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 dark:border-stone-700 text-[11px] font-semibold text-stone-600 dark:text-stone-300 hover:text-gold-600 hover:border-gold-300"
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 dark:border-stone-700 text-xs font-semibold text-stone-600 dark:text-stone-300 hover:text-gold-700 hover:border-gold-300"
     >
         <Download className="w-3 h-3" /> CSV
     </button>
@@ -255,7 +255,7 @@ export const DataTable = ({ columns,rows,filename,initialSort,pageSize = 10,empt
             </div>
             <div className="overflow-x-auto rounded-xl border border-stone-100 dark:border-stone-800">
                 <table className="w-full text-xs text-left whitespace-nowrap text-stone-700 dark:text-stone-200">
-                    <thead className="bg-stone-50 dark:bg-stone-950/40 text-[9px] font-bold uppercase tracking-widest text-stone-400">
+                    <thead className="bg-stone-50 dark:bg-stone-950/40 text-xs font-semibold text-stone-500 dark:text-stone-400">
                         <tr>
                             {columns.map((column) => {
                                 const active = sort?.key === column.key;
@@ -269,7 +269,7 @@ export const DataTable = ({ columns,rows,filename,initialSort,pageSize = 10,empt
                                                     dir: active && sort.dir === "desc" ? "asc" : "desc",
                                                 })
                                             }
-                                            className={`inline-flex items-center gap-0.5 uppercase tracking-widest hover:text-stone-700 dark:hover:text-stone-200 ${active ? "text-stone-700 dark:text-stone-200" : ""}`}
+                                            className={`inline-flex items-center gap-0.5 font-semibold hover:text-stone-700 dark:hover:text-stone-200 ${active ? "text-stone-700 dark:text-stone-200" : ""}`}
                                         >
                                             {column.label}
                                             {active && (sort.dir === "desc" ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />)}
@@ -300,7 +300,7 @@ export const DataTable = ({ columns,rows,filename,initialSort,pageSize = 10,empt
                 <button
                     type="button"
                     onClick={() => setShowAll((v) => !v)}
-                    className="mt-2 text-[11px] font-semibold text-gold-700 hover:underline no-print"
+                    className="mt-2 text-xs font-semibold text-gold-700 hover:underline no-print"
                 >
                     {showAll ? "Show fewer" : `Show all ${rows.length}`}
                 </button>
@@ -325,7 +325,7 @@ export const ChartOrTable = ({ chart,table }) => {
                         role="tab"
                         aria-selected={view === key}
                         onClick={() => setView(key)}
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold ${view === key ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"}`}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold ${view === key ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"}`}
                     >
                         <Icon className="w-3 h-3" /> {label}
                     </button>
@@ -363,7 +363,7 @@ const ChartTooltip = ({ active,payload,label,granularity,series }) => {
 
 const Legend = ({ series }) =>
     series.length < 2 ? null : (
-        <div className="flex flex-wrap gap-4 mb-2 text-[11px] text-stone-600 dark:text-stone-300">
+        <div className="flex flex-wrap gap-4 mb-2 text-xs text-stone-600 dark:text-stone-300">
             {series.map((s) => (
                 <span key={s.key} className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color }} />
@@ -463,7 +463,7 @@ export const BarList = ({ rows,label,value,format = num,secondary,empty }) => {
                         <span className="truncate text-stone-700 dark:text-stone-200">{label(row)}</span>
                         <span className="tabular-nums font-semibold text-stone-900 dark:text-stone-100">
                             {format(value(row))}
-                            {secondary && <span className="ml-2 font-normal text-stone-400">{secondary(row)}</span>}
+                            {secondary && <span className="ml-2 font-normal text-stone-500 dark:text-stone-400">{secondary(row)}</span>}
                         </span>
                     </div>
                     <div className="mt-1 h-2 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">

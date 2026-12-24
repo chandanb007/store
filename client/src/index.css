@@ -85,3 +85,81 @@ body {
 .dark .store-theme {
   background-color: var(--bg-dark, #0b0f19);
 }
+
+/* Keyboard users always see where they are, also in fields whose own style
+   removes the browser's outline. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-gold-700) !important;
+  outline-offset: 2px;
+}
+.dark :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline-color: var(--color-gold-300) !important;
+}
+
+@layer base {
+  button:not(:disabled), select, summary, label:has(input[type="checkbox"], input[type="radio"]) {
+    cursor: pointer;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  /* Titles, buttons, menus and the names of products and categories: every word
+     starts with a capital, however it was typed. Use normal-case for a sentence. */
+  h1, h2, h3, h4, th, legend, button, nav a, dt, label[for], .text-link, [class*="btn-"],
+  a:is([href^="/product/"], [href^="/category/"], [href^="/admin/products/"]) {
+    text-transform: capitalize;
+  }
+  /* Codes and placeholders stay exactly as they are typed. */
+  .font-mono, code {
+    text-transform: none !important;
+  }
+}
+
+/* The storefront's shared look. Colours, font and roundness come from the
+   Theme & Styling page. */
+@utility page {
+  @apply w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+}
+@utility btn-primary {
+  @apply btn bg-gold-500 hover:bg-gold-400 text-stone-950;
+}
+@utility btn-outline {
+  @apply btn border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800;
+}
+@utility btn-icon {
+  @apply relative inline-flex items-center justify-center w-11 h-11 rounded-full text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors duration-200;
+}
+@utility card {
+  @apply bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl;
+}
+@utility page-title {
+  @apply font-serif text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100;
+}
+@utility section-title {
+  @apply font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100;
+}
+@utility field {
+  @apply w-full min-h-11 px-3.5 py-2.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm font-normal text-stone-900 dark:text-stone-100 disabled:bg-stone-100 dark:disabled:bg-stone-800 disabled:text-stone-600 dark:disabled:text-stone-400 disabled:cursor-not-allowed;
+}
+@utility text-link {
+  @apply font-semibold text-gold-700 dark:text-gold-400 hover:underline underline-offset-4;
+}
+
+/* Phones zoom in on fields with text under 16px. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"], [type="radio"]), select, textarea {
+    font-size: 16px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -77,7 +77,7 @@ const COLOR_FIELDS = [
 const pick = (config) => Object.fromEntries(Object.keys(THEME_DEFAULTS).map((key) => [key,config?.[key] ?? THEME_DEFAULTS[key]]));
 
 const Card = ({ icon: Icon,title,description,children }) => (
-  <section className="bg-white dark:bg-stone-900/60 border border-stone-200/60 dark:border-stone-800/50 p-6 rounded-2xl shadow-xs space-y-4">
+  <section className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 rounded-2xl shadow-xs space-y-4">
     <div>
       <h3 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
         <Icon className="w-5 h-5 text-gold-500" />
@@ -91,8 +91,8 @@ const Card = ({ icon: Icon,title,description,children }) => (
 
 const Label = ({ children,htmlFor,hint }) => (
   <label htmlFor={htmlFor} className="block">
-    <span className="text-[11px] uppercase font-bold tracking-wider text-stone-500 dark:text-stone-300">{children}</span>
-    {hint && <span className="block text-[11px] text-stone-400 normal-case tracking-normal font-normal">{hint}</span>}
+    <span className="text-xs font-semibold text-stone-500 dark:text-stone-300">{children}</span>
+    {hint && <span className="block text-xs text-stone-400 normal-case tracking-normal font-normal">{hint}</span>}
   </label>
 );
 
@@ -133,7 +133,7 @@ const ColorField = ({ id,label,hint,value,onChange,onValidity }) => {
           className={`${inputClass} font-mono uppercase ${valid ? "border-stone-200 dark:border-stone-700" : "border-red-400 focus:ring-red-400/30"}`}
         />
       </div>
-      {!valid && <p className="text-[11px] text-red-600">Use six hex digits, like #b89047.</p>}
+      {!valid && <p className="text-xs text-red-600">Use six hex digits, like #b89047.</p>}
     </div>
   );
 };
@@ -163,17 +163,17 @@ const StorePreview = ({ config,mode }) => {
   return (
     <div className="overflow-hidden border border-stone-200 dark:border-stone-800 rounded-2xl text-left" style={{ background: bg,color: text }}>
       {config.announcementEnabled && config.announcement && (
-        <div className="px-3 py-1.5 text-center text-[9px] font-semibold uppercase tracking-widest truncate" style={{ background: dark ? "#0c0a09" : "#1c1917",color: dark ? p[200] : p[400] }}>
+        <div className="px-3 py-1.5 text-center text-xs font-semibold truncate" style={{ background: dark ? "#0c0a09" : "#1c1917",color: "#f5f5f4" }}>
           {config.announcement}
         </div>
       )}
       <div className="flex items-center justify-between gap-3 px-4 py-3" style={{ borderBottom: `1px solid ${border}`,background: dark ? "rgba(12,10,9,0.85)" : "rgba(255,255,255,0.85)" }}>
         <div className="min-w-0">
-          <div className="text-sm font-bold tracking-[0.08em] truncate" style={{ fontFamily: font,color: dark ? p[100] : text }}>
+          <div className="text-sm font-bold truncate" style={{ fontFamily: font,color: text }}>
             {config.logoText || "Store name"}
           </div>
           {config.logoSubtext && (
-            <div className="text-[7px] uppercase tracking-[0.25em] font-extrabold truncate" style={{ color: accent }}>{config.logoSubtext}</div>
+            <div className="text-xs truncate" style={{ color: muted }}>{config.logoSubtext}</div>
           )}
         </div>
         <div className="flex items-center gap-2" style={{ color: muted }}>
@@ -184,7 +184,7 @@ const StorePreview = ({ config,mode }) => {
       </div>
 
       <div className="px-4 pt-5 pb-3 text-center">
-        <div className="text-[8px] uppercase tracking-widest font-bold" style={{ color: accent }}>New collection</div>
+        <div className="text-xs font-semibold" style={{ color: accent }}>New collection</div>
         <div className="mt-1 text-base font-bold leading-snug" style={{ fontFamily: font }}>{config.tagline || "Your tagline"}</div>
       </div>
 
@@ -192,22 +192,22 @@ const StorePreview = ({ config,mode }) => {
         {products.map(({ id,title,image,variants }) => {
           const option = [...variants].sort((a,b) => (a.discountedPrice ?? a.price) - (b.discountedPrice ?? b.price))[0];
           const price = option?.discountedPrice ?? option?.price;
-          const badge = option && price < option.price ? `-${Math.round((1 - price / option.price) * 100)}%` : null;
+          const badge = option && price < option.price ? "Best seller" : null;
           return (
           <div key={id} className="overflow-hidden" style={{ background: surface,border: `1px solid ${border}`,borderRadius: r * 1.33 }}>
             <div className="relative h-16" style={{ background: dark ? "#1c1917" : "#f5f5f4" }}>
               {image && <img src={photo(image, 800)} alt="" className="w-full h-full object-cover" />}
               {badge && (
-                <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 text-[7px] font-bold uppercase tracking-wider text-white" style={{ background: s[500],borderRadius: r * 0.5 }}>
+                <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 text-xs font-semibold text-white" style={{ background: s[500],borderRadius: r * 0.5 }}>
                   {badge}
                 </span>
               )}
             </div>
             <div className="p-2 space-y-1">
-              <div className="text-[10px] font-bold truncate" style={{ fontFamily: font }}>{title}</div>
-              <div className="text-[10px] font-bold" style={{ color: accent }}>{price != null ? `₹${Number(price).toLocaleString("en-IN")}` : "Price not set"}</div>
-              <div className="py-1 text-center text-[8px] font-bold uppercase tracking-wider" style={{ background: p[500],color: "#0c0a09",borderRadius: r * 0.67 }}>
-                Add to cart
+              <div className="capitalize text-xs font-semibold truncate">{title}</div>
+              <div className="text-xs font-bold">{price != null ? `₹${Number(price).toLocaleString("en-IN")}` : "Price not set"}</div>
+              <div className="py-1 text-center text-xs font-semibold" style={{ background: p[500],color: "#0c0a09",borderRadius: r * 0.67 }}>
+                Add To Cart
               </div>
             </div>
           </div>
@@ -283,15 +283,15 @@ export const AdminTheme = () => {
   return (
     <div className="space-y-6 max-w-6xl">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-gold-500/25 pb-5">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100">Theme & Styling</h1>
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100">Theme & Styling</h1>
           <p className="text-xs text-stone-500 dark:text-stone-400">
             How the storefront looks for every visitor. Try changes in the preview, then save to publish them.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`text-[11px] font-semibold flex items-center gap-1 ${isDirty ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`} role="status">
+          <span className={`text-xs font-semibold flex items-center gap-1 ${isDirty ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`} role="status">
             {isDirty ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
             {isDirty ? "Unsaved changes" : "Live on the store"}
           </span>
@@ -315,7 +315,7 @@ export const AdminTheme = () => {
             type="button"
             onClick={handleSave}
             disabled={!canSave}
-            className="px-5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 bg-gold-500 hover:bg-gold-600 text-stone-950 disabled:bg-stone-200 disabled:text-stone-500 dark:disabled:bg-stone-800 dark:disabled:text-stone-500 disabled:cursor-not-allowed"
+            className="px-5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-gold-500 hover:bg-gold-600 text-stone-950 disabled:bg-stone-200 disabled:text-stone-500 dark:disabled:bg-stone-800 dark:disabled:text-stone-500 disabled:cursor-not-allowed"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             Save & publish
@@ -345,12 +345,12 @@ export const AdminTheme = () => {
                       <span className="text-sm font-bold text-stone-900 dark:text-stone-100" style={{ fontFamily: `"${preset.serifFont}", serif` }}>{preset.name}</span>
                       {selected && <span className="p-0.5 bg-gold-500 text-stone-950 rounded-full"><Check className="w-3 h-3" /></span>}
                     </div>
-                    <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 mb-2">{preset.description}</p>
+                    <p className="normal-case text-xs text-stone-600 dark:text-stone-300 mt-0.5 mb-2">{preset.description}</p>
                     <div className="flex gap-1.5 items-center">
                       {["primaryGold","secondaryMaroon","bgLight","bgDark"].map((key) => (
                         <span key={key} className="w-5 h-5 rounded border border-stone-300/60 dark:border-stone-600" style={{ backgroundColor: preset[key] }} />
                       ))}
-                      <span className="ml-auto text-[10px] text-stone-400">{preset.serifFont} • {preset.radius}</span>
+                      <span className="ml-auto text-xs text-stone-600 dark:text-stone-300">{preset.serifFont} • {preset.radius}</span>
                     </div>
                   </button>
                 );
@@ -371,14 +371,14 @@ export const AdminTheme = () => {
                 {failing.length ? <AlertTriangle className="w-4 h-4 text-amber-600" /> : <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
                 {failing.length ? `${failing.length} colour pair${failing.length > 1 ? "s are" : " is"} hard to read` : "All colour pairs are easy to read"}
               </div>
-              <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+              <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
                 Contrast as the store uses each colour (WCAG AA: 4.5 for text, 3 for large text and shapes). You can still save; this is a warning.
               </p>
               <ul className="mt-3 space-y-1.5">
                 {checks.map((check) => (
                   <li key={check.id} className="flex items-center gap-2 text-xs text-stone-700 dark:text-stone-200">
                     <span className="flex shrink-0 rounded overflow-hidden border border-stone-300/60 dark:border-stone-600" aria-hidden="true">
-                      <span className="w-6 h-5 flex items-center justify-center text-[9px] font-bold" style={{ background: check.bg,color: check.fg }}>Aa</span>
+                      <span className="w-6 h-5 flex items-center justify-center text-xs font-bold" style={{ background: check.bg,color: check.fg }}>Aa</span>
                     </span>
                     <span className="flex-1">{check.label}</span>
                     <span className="tabular-nums font-mono">{check.ratio.toFixed(1)}:1</span>
@@ -421,7 +421,7 @@ export const AdminTheme = () => {
                 onChange={(e) => set("radius",`${e.target.value}px`)}
                 className="w-full accent-gold-500 cursor-pointer"
               />
-              <div className="flex justify-between text-[10px] text-stone-400">
+              <div className="flex justify-between text-xs text-stone-400">
                 <span>Square</span><span>Soft</span><span>Round</span>
               </div>
             </div>
@@ -432,7 +432,7 @@ export const AdminTheme = () => {
               <div className="space-y-1.5">
                 <Label htmlFor="logo-text">Store name</Label>
                 <input id="logo-text" value={config.logoText} maxLength={30} onChange={(e) => set("logoText",e.target.value)} aria-invalid={nameMissing} className={`${inputClass} ${nameMissing ? "border-red-400" : "border-stone-200 dark:border-stone-700"}`} />
-                {nameMissing && <p className="text-[11px] text-red-600">The store needs a name.</p>}
+                {nameMissing && <p className="text-xs text-red-600">The store needs a name.</p>}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="logo-subtext">Line under the name</Label>
@@ -441,7 +441,7 @@ export const AdminTheme = () => {
               <div className="space-y-1.5 sm:col-span-2">
                 <div className="flex justify-between">
                   <Label htmlFor="tagline">Tagline</Label>
-                  <span className="text-[10px] text-stone-400">{config.tagline.length}/120</span>
+                  <span className="text-xs text-stone-400">{config.tagline.length}/120</span>
                 </div>
                 <input id="tagline" value={config.tagline} maxLength={120} onChange={(e) => set("tagline",e.target.value)} className={`${inputClass} border-stone-200 dark:border-stone-700`} />
               </div>
@@ -456,7 +456,7 @@ export const AdminTheme = () => {
             <div className="space-y-1.5">
               <div className="flex justify-between">
                 <Label htmlFor="announcement">Message</Label>
-                <span className="text-[10px] text-stone-400">{config.announcement.length}/160</span>
+                <span className="text-xs text-stone-400">{config.announcement.length}/160</span>
               </div>
               <input id="announcement" value={config.announcement} maxLength={160} disabled={!config.announcementEnabled} onChange={(e) => set("announcement",e.target.value)} className={`${inputClass} border-stone-200 dark:border-stone-700 disabled:opacity-50`} />
             </div>
@@ -473,7 +473,7 @@ export const AdminTheme = () => {
                   onClick={() => set("defaultMode",value)}
                   className={`flex flex-col items-center gap-1 p-3 rounded-xl border text-xs font-semibold transition ${config.defaultMode === value
                     ? "border-gold-500 ring-2 ring-gold-500/25 text-stone-900 dark:text-stone-100"
-                    : "border-stone-200 dark:border-stone-700 text-stone-500 hover:border-gold-400"
+                    : "border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:border-gold-400"
                     }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -489,7 +489,7 @@ export const AdminTheme = () => {
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
               <Eye className="w-4 h-4 text-gold-500" /> Preview
-              {isDirty && <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">not saved yet</span>}
+              {isDirty && <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">not saved yet</span>}
             </h3>
             <div className="flex rounded-lg border border-stone-200 dark:border-stone-700 overflow-hidden" role="radiogroup" aria-label="Preview mode">
               {[["light","Light",Sun],["dark","Dark",Moon]].map(([value,label,Icon]) => (
@@ -499,7 +499,7 @@ export const AdminTheme = () => {
                   role="radio"
                   aria-checked={previewMode === value}
                   onClick={() => setPreviewMode(value)}
-                  className={`px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1 ${previewMode === value ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "text-stone-500"}`}
+                  className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1 ${previewMode === value ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "text-stone-500 dark:text-stone-400"}`}
                 >
                   <Icon className="w-3 h-3" /> {label}
                 </button>
@@ -507,7 +507,7 @@ export const AdminTheme = () => {
             </div>
           </div>
           <StorePreview config={config} mode={previewMode} />
-          <p className="text-[11px] text-stone-400">
+          <p className="text-xs text-stone-400">
             The admin area keeps its own look; colours and fonts also apply to admin accents.
           </p>
         </div>
@@ -517,7 +517,7 @@ export const AdminTheme = () => {
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => !saving && setConfirmReset(false)}>
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-stone-900 p-6 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="reset-title">
             <h3 id="reset-title" className="font-serif text-lg font-bold text-stone-900 dark:text-white">Reset the store's appearance?</h3>
-            <p className="mt-2 text-sm text-stone-500">
+            <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
               Colours, fonts, store name, tagline and the announcement go back to the defaults for every visitor, straight away.
             </p>
             <div className="mt-5 flex justify-end gap-2">

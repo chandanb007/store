@@ -3,6 +3,7 @@ const router = express.Router();
 const authController = require("../controllers/authController");
 const { auth } = require("../middleware/auth");
 const validate = require("../middleware/validate");
+const { uploadPicture } = require("../services/pictureService");
 const { rateLimit } = require("../middleware/security");
 const { registerSchema, loginSchema, updateMeSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema } = require("../validators/authValidator");
 
@@ -34,6 +35,8 @@ router.post("/", loginLimitByIp, validate(loginSchema), loginLimitByEmail, authC
 
 router.get("/me", auth, authController.me);
 router.patch("/me", auth, validate(updateMeSchema), authController.updateMe);
+router.post("/me/photo", auth, uploadPicture, authController.setPhoto);
+router.delete("/me/photo", auth, authController.removePhoto);
 // Wrong current passwords count toward the limit, so it can't be guessed.
 const passwordLimit = rateLimit({
   windowMs: 15 * 60 * 1000,

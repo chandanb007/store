@@ -4,6 +4,9 @@
  * Everything that comes from customers or the database goes through esc().
  */
 
+const { paymentLabel } = require("../../helpers/paymentLabels.js");
+const { contact } = require("../businessService.js");
+
 const esc = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const rupees = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
@@ -11,7 +14,7 @@ const safeColor = (c, fallback) => (/^#[0-9a-f]{3,8}$/i.test(String(c)) ? c : fa
 const FONT_STACK = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 const brandFrom = (theme = {}) => ({
-  name: theme.logoText || process.env.COMPANY_NAME || "Our store",
+  name: theme.logoText || contact().name || "Our store",
   subtext: theme.logoSubtext || "",
   tagline: theme.tagline || "",
   accent: safeColor(theme.primaryGold, "#b89047"),
@@ -37,11 +40,11 @@ const card = (inner) =>
 
 /** The page every email shares: preview line, brand header, white card, footer. */
 const layout = (brand, { preheader, body, store, footer }) => {
-  const company = [process.env.COMPANY_NAME, process.env.COMPANY_ADD_LINE1, process.env.COMPANY_ADD_LINE2, process.env.COMPANY_CITY, process.env.POSTAL_CODE]
-    .filter(Boolean).map(esc).join(", ");
-  const contact = [
-    process.env.COMPANY_EMAIL && `<a href="mailto:${esc(process.env.COMPANY_EMAIL)}" style="color:#64748b">${esc(process.env.COMPANY_EMAIL)}</a>`,
-    process.env.COMPANY_PHONE && esc(process.env.COMPANY_PHONE),
+  const seller = contact();
+  const company = [seller.name, seller.addressLine].filter(Boolean).map(esc).join(", ");
+  const reach = [
+    seller.email && `<a href="mailto:${esc(seller.email)}" style="color:#64748b">${esc(seller.email)}</a>`,
+    seller.phone && esc(seller.phone),
   ].filter(Boolean).join(" · ");
   return `<!DOCTYPE html>
 <html lang="en"><head>
@@ -64,7 +67,7 @@ const layout = (brand, { preheader, body, store, footer }) => {
     <tr><td class="pad" style="background:#ffffff;padding:34px 36px;border-radius:0 0 16px 16px">${body}</td></tr>
     <tr><td style="padding:22px 24px;text-align:center">
       ${brand.tagline ? `<div style="font:italic 400 13px ${brand.font};color:#64748b;margin-bottom:10px">${esc(brand.tagline)}</div>` : ""}
-      ${contact ? `<div style="font:400 12px ${FONT_STACK};color:#64748b;margin-bottom:6px">Questions? Just reply to this email or contact ${contact}</div>` : `<div style="font:400 12px ${FONT_STACK};color:#64748b;margin-bottom:6px">Questions? Just reply to this email.</div>`}
+      ${reach ? `<div style="font:400 12px ${FONT_STACK};color:#64748b;margin-bottom:6px">Questions? Just reply to this email or contact ${reach}</div>` : `<div style="font:400 12px ${FONT_STACK};color:#64748b;margin-bottom:6px">Questions? Just reply to this email.</div>`}
       ${company ? `<div style="font:400 11px ${FONT_STACK};color:#94a3b8">${company}</div>` : ""}
       <div style="font:400 11px ${FONT_STACK};color:#94a3b8;margin-top:6px">${footer ?? `You're receiving this because of activity on your ${esc(brand.name)} account.`}</div>
     </td></tr>
@@ -131,7 +134,7 @@ const orderSummary = (order) => `
 const addressAndPayment = (order) => {
   const address = [order.addressLine1, order.addressLine2, `${order.city}, ${order.state} ${order.postalCode}`, order.country]
     .filter(Boolean).map(esc).join("<br>");
-  const method = order.payment?.paymentMethod === "COD" ? "Cash on delivery" : esc(order.payment?.paymentMethod || "—");
+  const method = esc(paymentLabel(order.payment) || "—");
   const paid = order.payment?.paymentStatus === "SUCCESS";
   return `<table role="presentation" class="stack" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px"><tr>
     <td width="50%" style="vertical-align:top;padding-right:12px">${card(`${label("Delivering to")}<div style="font:600 14px ${FONT_STACK};color:#0f172a;margin-bottom:4px">${esc(order.fullName)}</div><div style="font:400 13px/1.6 ${FONT_STACK};color:#475569">${address}<br>${esc(order.phone)}</div>`)}</td>
@@ -153,12 +156,13 @@ const messageHtml = (text) =>
 
 const orderValues = (brand, order) => ({
   storeName: brand.name,
-  firstName: (order.fullName || "").split(" ")[0] || order.user?.firstName || "there",
+  // The customer, who isn't always the person it's delivered to (a gift, for example).
+  firstName: order.user?.firstName || (order.fullName || "").split(" ")[0] || "there",
   email: order.user?.email || "",
   orderNumber: order.orderNumber,
   total: rupees(order.grandTotal),
   itemCount: String(order.items.reduce((n, i) => n + i.qty, 0)),
-  paymentMethod: order.payment?.paymentMethod === "COD" ? "Cash on delivery" : order.payment?.paymentMethod || "",
+  paymentMethod: paymentLabel(order.payment),
 });
 
 const welcomeEmail = (brand, { user, links, copy }) => {
@@ -219,11 +223,12 @@ const statusEmail = (brand, { order, links, event, hasInvoice, copy }) => {
   const values = orderValues(brand, order);
   const message = fill(copy.message, values);
   const cancelled = event.startsWith("CANCELLED");
-  const paidOnline = order.payment?.paymentStatus === "SUCCESS" && order.payment?.paymentMethod !== "COD";
+  // Cancelling starts the refund, so it may already count as refunded.
+  const paidOnline = ["SUCCESS", "REFUNDED"].includes(order.payment?.paymentStatus) && order.payment?.paymentMethod !== "COD";
   const target = cancelled ? links.store : event === "DELIVERED" ? links.orders : links.track;
   const notes = cancelled
     ? paidOnline
-      ? para(`Your payment of <strong>${rupees(order.grandTotal)}</strong> will be refunded to the original payment method.`)
+      ? para(`Your payment of <strong>${rupees(order.grandTotal)}</strong> goes back to the way you paid. Banks usually take 5 to 7 working days to show it.`)
       : order.payment?.paymentMethod === "COD" ? para("It was cash on delivery, so there's nothing to pay.") : ""
     : "";
   return {
@@ -238,11 +243,40 @@ const statusEmail = (brand, { order, links, event, hasInvoice, copy }) => {
         ${notes}
         ${cancelled ? "" : progress(brand, event)}
         ${button(brand, target, fill(copy.button, values))}
-        ${event === "DELIVERED" && hasInvoice ? small("📎 Your invoice is attached as a PDF.") : ""}
+        ${hasInvoice ? small("📎 Your invoice is attached as a PDF.") : ""}
         <div style="height:24px"></div>
         ${orderSummary(order)}`,
     }),
     text: `${fill(copy.heading, values)}\nOrder ${order.orderNumber}\n${message}\n\n${fill(copy.button, values)}: ${target}`,
+  };
+};
+
+/** A return moved on. `request` has number, items [{ title, qty }], storeNote, sendTo, refund details. */
+const returnEmail = (brand, { order, request, event, links, hasCreditNote, copy }) => {
+  const values = { ...orderValues(brand, order), returnNumber: request.number, refundAmount: rupees(request.refundAmount) };
+  const message = fill(copy.message, values);
+  const box = (title, text) => (text ? card(`${label(title)}<div style="font:400 14px/1.6 ${FONT_STACK};color:#0f172a">${esc(text).replace(/\n/g, "<br>")}</div>`) : "");
+  const list = request.items.map((item) => `${item.qty} × ${item.title}`).join("\n");
+  const blocks = [
+    [event === "RETURN_REJECTED" ? "Why" : "Message from us", ["RETURN_APPROVED", "RETURN_REJECTED"].includes(event) ? request.storeNote : null],
+    ["Send it to", event === "RETURN_APPROVED" ? request.sendTo : null],
+    ["Refund", event === "RETURN_REFUNDED" ? [`${values.refundAmount} by ${request.refundMethod}`, request.refundReference && `Reference: ${request.refundReference}`].filter(Boolean).join("\n") : null],
+    ["Items", list],
+  ].filter(([, text]) => text);
+  return {
+    subject: fill(copy.subject, values),
+    html: layout(brand, {
+      store: links.store,
+      preheader: message,
+      body: `
+        ${heading(brand, fill(copy.heading, values))}
+        ${orderMeta(order)}
+        ${messageHtml(message)}
+        ${blocks.map(([title, text]) => box(title, text)).join("")}
+        ${button(brand, links.orders, fill(copy.button, values))}
+        ${hasCreditNote ? small("📎 Your credit note is attached as a PDF.") : ""}`,
+    }),
+    text: `${fill(copy.heading, values)}\nOrder ${order.orderNumber} · Return ${request.number}\n\n${message}\n\n${blocks.map(([title, text]) => `${title}:\n${text}`).join("\n\n")}\n\n${fill(copy.button, values)}: ${links.orders}`,
   };
 };
 
@@ -263,6 +297,29 @@ const passwordResetEmail = (brand, { user, link, expiresIn, links, copy }) => {
         ${card(`${label("Didn't ask for this?")}<div style="font:400 13px/1.6 ${FONT_STACK};color:#475569">You can ignore this email: your password stays the same. Never share this link. ${esc(brand.name)} will never ask for your password.</div>`)}`,
     }),
     text: `${fill(copy.heading, values)}\n\n${message}\n\n${fill(copy.button, values)}: ${link}\n\nDidn't ask for this? Ignore this email: your password stays the same.`,
+  };
+};
+
+/** Invites someone to a staff account. The wording isn't editable: it's for the team, not customers. */
+const staffInviteEmail = (brand, { user, link, days, areas, links }) => {
+  const title = `Join the ${brand.name} team`;
+  const message = `Hi ${user.firstName || "there"}, you've been given a staff account at ${brand.name}. Choose a password to start.`;
+  return {
+    subject: `Your staff account at ${brand.name}`,
+    html: layout(brand, {
+      store: links.store,
+      preheader: message,
+      footer: `You're receiving this because ${esc(brand.name)} added you to its staff.`,
+      body: `
+        ${heading(brand, title)}
+        ${para(esc(message))}
+        ${card(`${label("You can work with")}<div style="font:400 14px/1.6 ${FONT_STACK};color:#0f172a">${areas.map(esc).join("<br>")}</div>`)}
+        ${button(brand, link, "Choose a password")}
+        <div style="height:20px"></div>
+        ${small(`The link works for ${days} days, once. Button not working? Copy this into your browser:<br><a href="${esc(link)}" style="color:${brand.accent};word-break:break-all">${esc(link)}</a>`)}
+        ${small("Don't share this link. Not expecting it? You can ignore this email.")}`,
+    }),
+    text: `${title}\n\n${message}\n\nYou can work with: ${areas.join(", ")}\n\nChoose a password (works for ${days} days): ${link}\n\nDon't share this link. Not expecting it? Ignore this email.`,
   };
 };
 
@@ -287,4 +344,4 @@ const campaignEmail = (brand, { user, links, copy }) => {
   };
 };
 
-module.exports = { campaignEmail, brandFrom, welcomeEmail, orderPlacedEmail, statusEmail, passwordResetEmail, esc };
+module.exports = { campaignEmail, staffInviteEmail, brandFrom, welcomeEmail, orderPlacedEmail, statusEmail, returnEmail, passwordResetEmail, esc };

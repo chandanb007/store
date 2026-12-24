@@ -3,6 +3,7 @@ const path = require("path");
 const crypto = require("crypto");
 const Joi = require("joi");
 const AppError = require("../../utils/appError.js");
+const { contact } = require("../businessService.js");
 
 /*
  * What admins set on the Notifications page: the mail provider and the
@@ -44,7 +45,7 @@ const EVENTS = [
     },
   },
   {
-    key: "orderPlaced", name: "Order confirmation", when: "A customer places an order (invoice attached)",
+    key: "orderPlaced", name: "Order confirmation", when: "A customer places an order, or pays for it if they pay online (invoice attached, unless you charge GST: then it comes when the order ships)",
     placeholders: [...PLACEHOLDERS.common, ...PLACEHOLDERS.order],
     defaults: {
       subject: "Order confirmed: {{orderNumber}}",
@@ -111,6 +112,56 @@ const EVENTS = [
       heading: "Your order has been cancelled",
       message: "We're sorry, we had to cancel order {{orderNumber}}. Reply to this email if you'd like to know more.",
       button: "Continue shopping",
+    },
+  },
+  {
+    key: "CANCELLED_UNPAID", name: "Not paid in time", when: "An online order is cancelled because it wasn't paid within 30 minutes",
+    placeholders: [...PLACEHOLDERS.common, ...PLACEHOLDERS.order],
+    defaults: {
+      subject: "Your order wasn't paid: {{orderNumber}}",
+      heading: "Your order has been cancelled",
+      message: "We didn't get a payment for order {{orderNumber}}, so we've cancelled it. If you still want the items, just order them again. If any money was taken, it's sent back to you automatically.",
+      button: "Continue shopping",
+    },
+  },
+  {
+    key: "RETURN_REQUESTED", name: "Return requested", when: "A customer asks to return something",
+    placeholders: [...PLACEHOLDERS.common, "orderNumber", "returnNumber"],
+    defaults: {
+      subject: "We've got your return request: {{returnNumber}}",
+      heading: "We've got your return request",
+      message: "Hi {{firstName}}, we'll look at your request for order {{orderNumber}} and email you our answer. Please keep the items until then.",
+      button: "See your return",
+    },
+  },
+  {
+    key: "RETURN_APPROVED", name: "Return approved", when: "You approve a return (shows where to send it)",
+    placeholders: [...PLACEHOLDERS.common, "orderNumber", "returnNumber"],
+    defaults: {
+      subject: "Your return is approved: {{returnNumber}}",
+      heading: "Your return is approved",
+      message: "Please pack the items well and write {{returnNumber}} on the parcel. We'll refund you once we have them.",
+      button: "See your return",
+    },
+  },
+  {
+    key: "RETURN_REJECTED", name: "Return not accepted", when: "You reject a return (shows your reason)",
+    placeholders: [...PLACEHOLDERS.common, "orderNumber", "returnNumber"],
+    defaults: {
+      subject: "About your return: {{returnNumber}}",
+      heading: "We can't accept this return",
+      message: "Hi {{firstName}}, we've looked at your return request for order {{orderNumber}} and can't accept it. Reply to this email if you have questions.",
+      button: "See your return",
+    },
+  },
+  {
+    key: "RETURN_REFUNDED", name: "Refund sent", when: "You record a refund for a return",
+    placeholders: [...PLACEHOLDERS.common, "orderNumber", "returnNumber", "refundAmount"],
+    defaults: {
+      subject: "Your refund of {{refundAmount}}: {{returnNumber}}",
+      heading: "We've refunded {{refundAmount}}",
+      message: "Hi {{firstName}}, we've sent your refund for order {{orderNumber}}. It can take a few working days to reach your account.",
+      button: "See your order",
     },
   },
 ];
@@ -206,7 +257,7 @@ const getProvider = async () => {
     user: fromEnv ? process.env.SMTP_USER || "" : p.user || "",
     pass: fromEnv ? process.env.SMTP_PASS || "" : p.pass ? decrypt(p.pass) : "",
     passUnreadable: Boolean(!fromEnv && p.pass && decrypt(p.pass) === null),
-    fromName: p.fromName || process.env.COMPANY_NAME || "",
+    fromName: p.fromName || contact().name || "",
     fromEmail: p.fromEmail || process.env.MAIL_FROM_EMAIL || process.env.COMPANY_EMAIL || "",
     replyTo: p.replyTo ?? process.env.MAIL_REPLY_TO ?? "",
     redirectTo: p.redirectTo ?? process.env.MAIL_REDIRECT_TO ?? "",
@@ -301,7 +352,7 @@ const getTemplates = async () =>
 
 const validateTemplate = (key, input) => {
   const event = eventFor(key);
-  const { value, error } = templateSchema.validate(input, { abortEarly: true, stripUnknown: true });
+  const { value, error } = templateSchema.validate(input ?? {}, { abortEarly: true, stripUnknown: true });
   if (error) throw new AppError(error.details[0].message.replace(/"/g, ""), 400);
   checkPlaceholders(event, value);
   return value;
@@ -327,7 +378,13 @@ const resetTemplate = async (key) => {
   return getTemplate(key);
 };
 
+// For the Clear Cache page: the file is read again when it's next needed.
+const isInMemory = () => Boolean(cache);
+const forget = () => { cache = null; };
+
 module.exports = {
+  isInMemory,
+  forget,
   EVENTS, EVENT_KEYS, SETTINGS_FILE,
   getProvider, getProviderForAdmin, saveProvider,
   getTemplate, getTemplates, saveTemplate, resetTemplate, validateTemplate,

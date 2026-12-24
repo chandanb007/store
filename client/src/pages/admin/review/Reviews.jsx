@@ -1,3 +1,4 @@
+import { AdminLink } from "../../../components/AdminLink.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Eye, EyeOff, RefreshCw, Star } from "lucide-react";
@@ -6,6 +7,7 @@ import { Stars } from "../../../components/Stars.jsx";
 import Filters from "../../common/Filters.jsx";
 import Pagination from "../../common/Pagination.jsx";
 import * as reviewService from "../../../services/admin/reviewService.js";
+import { Avatar } from "../../../components/Avatar.jsx";
 import { formatDate } from "../customer/format.js";
 
 const PAGE_SIZE = 10;
@@ -89,8 +91,8 @@ export const Reviews = () => {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-xl font-bold text-stone-900 dark:text-white flex items-center gap-2">
-            <Star className="w-5 h-5 text-gold-600" /> Product Reviews
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+            <Star className="w-5 h-5 text-gold-700 dark:text-gold-400" /> Product Reviews
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400">
             {summary
@@ -98,7 +100,7 @@ export const Reviews = () => {
               : "From customers whose order was delivered."}
           </p>
         </div>
-        <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 hover:text-gold-600 cursor-pointer">
+        <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:text-gold-700 cursor-pointer">
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
         </button>
       </div>
@@ -113,7 +115,7 @@ export const Reviews = () => {
 
       {error && <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 text-red-700 text-sm border border-red-200">{error}</div>}
 
-      <ul className={`divide-y divide-stone-200 dark:divide-stone-800 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900/60 ${loading ? "opacity-60" : ""}`}>
+      <ul className={`divide-y divide-stone-200 dark:divide-stone-800 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${loading ? "opacity-60" : ""}`}>
         {reviews.length === 0 && (
           <li className="px-4 py-10 text-center text-sm text-stone-500 dark:text-stone-400">
             {loading ? "Loading reviews..." : filtered ? "No reviews match these filters." : "No reviews yet. Customers can write one once their order is delivered."}
@@ -121,15 +123,16 @@ export const Reviews = () => {
         )}
         {reviews.map((review) => (
           <li key={review.id} className="p-4 flex flex-col sm:flex-row sm:items-start gap-4">
+            <Avatar photo={review.customer.photo} className="w-10 h-10" />
             <div className="flex-1 min-w-0 space-y-1.5 text-sm text-stone-700 dark:text-stone-300">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Stars rating={review.rating} />
-                <Link to={`/product/${review.product.id}#reviews`} className="font-semibold text-stone-900 dark:text-stone-100 hover:underline">{review.product.title}</Link>
+                <Link to={`/product/${review.product.id}#reviews`} className="font-semibold text-stone-900 dark:text-stone-100 hover:underline capitalize">{review.product.title}</Link>
                 {review.isHidden && <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-300">Hidden</span>}
               </div>
-              <p className="whitespace-pre-line break-words">{review.comment || <span className="text-stone-500">No written review</span>}</p>
+              <p className="whitespace-pre-line break-words">{review.comment || <span className="text-stone-500 dark:text-stone-400">No written review</span>}</p>
               <p className="text-xs text-stone-500 dark:text-stone-400">
-                <Link to={`/admin/customers?customer=${review.customer.id}`} className="font-semibold hover:underline">{review.customer.name}</Link> ({review.customer.email}), {formatDate(review.createdAt)}
+                <AdminLink to={`/admin/customers?customer=${review.customer.id}`} className="font-semibold hover:underline capitalize">{review.customer.name}</AdminLink> ({review.customer.email}), {formatDate(review.createdAt)}
               </p>
             </div>
             <button

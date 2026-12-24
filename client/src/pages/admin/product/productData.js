@@ -2,8 +2,11 @@ import { newKey, newOption, newRow } from "./options.js";
 
 const savedImage = (pm) => ({ key: newKey(), mediaId: pm.id, url: pm.media.url, name: pm.media.altText ?? "" });
 
+/** The GST rates a product can have. Kept the same as in server/src/helpers/gst.js. */
+export const GST_RATES = [0, 0.25, 1.5, 3, 5, 12, 18, 28, 40];
+
 export const emptyForm = () => ({
-  title: "", description: "", categoryId: "", isEnabled: true, images: [], cover: null, options: [], rows: [newRow()],
+  title: "", description: "", categoryId: "", isEnabled: true, images: [], cover: null, options: [], rows: [newRow()], hsnCode: "", gstRate: "",
 });
 
 /** The form for a saved product. A copy leaves out what must be its own: photos, SKUs and stock. */
@@ -37,6 +40,8 @@ export const formFrom = (product, copy = false) => {
     isEnabled: copy ? true : product.isEnabled,
     images,
     cover: (images.find((i) => i.mediaId === primary?.id) ?? images[0])?.key ?? null,
+    hsnCode: product.hsnCode ?? "",
+    gstRate: product.gstRate == null ? "" : String(product.gstRate),
     options,
     rows: rows.length ? rows : [newRow()],
   };
@@ -49,6 +54,7 @@ export const findErrors = (form) => {
   const errors = {};
   if (form.title.trim().length < 2) errors.title = "Enter the product's name.";
   if (!form.categoryId) errors.category = "Choose a category.";
+  if (form.hsnCode.trim() && !/^(\d{4}|\d{6}|\d{8})$/.test(form.hsnCode.trim())) errors.hsnCode = "An HSN code has 4, 6 or 8 digits.";
   for (const option of form.options) {
     if (option.values.length && !option.name.trim()) errors[`option-${option.id}`] = "Name this option, for example Size.";
     if (!option.values.length) errors[`option-${option.id}`] = "Add at least one value, or remove this option.";
@@ -71,6 +77,8 @@ export const toFormData = (form, product) => {
   data.append("title", form.title.trim());
   data.append("description", form.description.trim());
   data.append("categoryId", form.categoryId);
+  data.append("hsnCode", form.hsnCode.trim());
+  data.append("gstRate", form.gstRate);
   data.append("isEnabled", String(form.isEnabled));
   // A new product's first photo becomes the cover.
   const photos = product ? form.images : [...form.images].sort((a, b) => (b.key === form.cover) - (a.key === form.cover));

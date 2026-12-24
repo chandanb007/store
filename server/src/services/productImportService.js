@@ -3,6 +3,7 @@ const AppError = require("../utils/appError.js");
 const { slugify } = require("../helpers/slug.js");
 const categoryService = require("./categoryService.js");
 const productService = require("./productService.js");
+const { readRate, readHsn } = require("./businessService.js");
 
 /*
  * Bulk import. A sheet has one line for each thing sold; lines with the same
@@ -26,6 +27,8 @@ const COLUMNS = {
   sku: ["sku", "productcode", "code", "itemcode"],
   material: ["material"],
   style: ["style"],
+  hsnCode: ["hsncode", "hsn", "hsnsac"],
+  gstRate: ["gstrate", "gst", "taxrate", "gstpercent"],
   photos: ["photos", "photo", "images", "image", "pictures"],
   show: ["showinstore", "visible", "status", "active"],
 };
@@ -119,7 +122,7 @@ const loadStore = async () => {
   const [products, categories, types] = await Promise.all([
     prisma.product.findMany({
       select: {
-        id: true, title: true, description: true, categoryId: true, isEnabled: true, deletedAt: true,
+        id: true, title: true, description: true, categoryId: true, isEnabled: true, deletedAt: true, hsnCode: true, gstRate: true,
         variants: {
           where: { deletedAt: null },
           select: {
@@ -167,7 +170,10 @@ const planProduct = (group, store, { categories, seen, sheetSkus }) => {
   const existing = store.byName.get(group.key);
   const errors = [];
   const changes = [];
-  const fail = (line, text) => errors.push({ line, text });
+  const fail = (line, text) => {
+    errors.push({ line, text });
+    result.action = "error";
+  };
   const first = group.lines[0].line;
   const result = {
     key: group.key, name: existing?.title ?? group.name, lines: group.lines.map((l) => l.line), id: null, action: "create",
@@ -204,6 +210,20 @@ const planProduct = (group, store, { categories, seen, sheetSkus }) => {
   const show = showText === undefined ? undefined : readShow(showText);
   if (showText !== undefined && show === undefined) fail(first, '"Show in store" must be Yes or No.');
   if (description?.length > 5000) fail(first, "The description can have up to 5,000 characters.");
+
+  // Left empty, the saved ones stay.
+  const tax = (field, label, readValue) => {
+    const text = shared(field, label);
+    if (text === undefined) return undefined;
+    try {
+      return readValue(text);
+    } catch (error) {
+      fail(first, error.message);
+      return undefined;
+    }
+  };
+  const hsnCode = tax("hsnCode", "The HSN code", readHsn);
+  const gstRate = tax("gstRate", "The GST rate", (text) => readRate(text.replace(/\s*%$/, "")));
 
   let categoryId = existing?.categoryId ?? null;
   if (categoryText) {
@@ -317,17 +337,19 @@ const planProduct = (group, store, { categories, seen, sheetSkus }) => {
     if (result.newCategory || categoryId !== existing.categoryId) changes.unshift(`category → ${result.newCategory ?? store.categoryById.get(categoryId).name}`);
     if (description && description !== existing.description) changes.unshift("new description");
     if (show !== undefined && show !== existing.isEnabled) changes.unshift(show ? "shown in store" : "hidden from store");
+    if (hsnCode !== undefined && hsnCode !== existing.hsnCode) changes.unshift(`HSN code ${hsnCode}`);
+    if (gstRate !== undefined && gstRate !== existing.gstRate) changes.unshift(`GST ${gstRate}%`);
     if (changes.length === 0) result.action = "same";
   } else {
     const paid = variants.map((v) => v.discountedPrice ?? v.price).filter(Boolean);
     Object.assign(result, { options: variants.length, stock: variants.reduce((sum, v) => sum + (v.qty || 0), 0), low: Math.min(...paid), high: Math.max(...paid), category: result.newCategory ?? store.categoryById.get(categoryId)?.name });
   }
-  if (errors.length) result.action = "error";
+  if (errors.length) result.action = "error"; // over "same" and "update" above
   return {
     result,
     body: {
       title: result.name, description: description ?? existing?.description ?? "", categoryId,
-      isEnabled: show ?? existing?.isEnabled ?? true, variants,
+      isEnabled: show ?? existing?.isEnabled ?? true, variants, hsnCode, gstRate,
     },
   };
 };

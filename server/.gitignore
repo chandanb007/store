@@ -7,3 +7,6 @@ node_modules
 
 # Store appearance saved from the admin (per environment)
 /data/
+
+# Databases and files the tests make while running
+/test/.tmp/

@@ -1,7 +1,11 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import * as dashboardService from '../services/admin/dashboardService.js';
-import { Link, useNavigate, useLocation, Outlet } from 'react-router-dom';
+import { getEnabled } from '../services/adminTestService.js';
+import { Link, Navigate, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext.jsx';
+import { Avatar } from '../components/Avatar.jsx';
+import { StoreLogo } from '../components/StoreLogo.jsx';
+import { can, canOpen, isOwner, isTeam } from '../helpers/access.js';
 import {
   LayoutDashboard,
   Box,
@@ -16,234 +20,200 @@ import {
   Star,
   TicketPercent,
   BellRing,
+  UserCog,
+  FileText,
+  ReceiptIndianRupee,
+  Undo2,
   Megaphone,
+  FlaskConical,
+  BrushCleaning,
+  DatabaseBackup,
+  SearchCheck,
   Sun,
-  Moon
-} from 'lucide-react';
+  Moon, CreditCard } from 'lucide-react';
+
+const GROUPS = ['Overview', 'Sales', 'Catalogue', 'Marketing', 'Settings', 'Developer'];
+
+const NavLinks = ({ links, path }) => (
+  <nav aria-label="Admin" className="flex-1 min-h-0 overflow-y-auto px-3 py-4 space-y-5 [scrollbar-width:thin] [scrollbar-color:var(--color-stone-600)_transparent]">
+    {GROUPS.map((group) => {
+      const inGroup = links.filter((link) => link.group === group);
+      return inGroup.length > 0 && (
+        <div key={group}>
+          <p className="px-3 mb-1 text-xs font-medium text-stone-400">{group}</p>
+          {inGroup.map(({ to, label, icon: Icon }) => {
+            const active = path.startsWith(to);
+            return (
+              <Link
+                key={to}
+                to={to}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center gap-3 min-h-10 px-3 rounded-lg text-sm transition-colors duration-200 ${active ? 'bg-gold-500 text-stone-950 font-semibold' : 'text-stone-200 hover:text-white hover:bg-stone-800'}`}
+              >
+                <Icon className={`w-4.5 h-4.5 shrink-0 ${active ? '' : 'text-stone-400'}`} />
+                {label}
+              </Link>
+            );
+          })}
+        </div>
+      );
+    })}
+  </nav>
+);
 
 export const AdminLayout = () => {
-  const { currentUser, theme, toggleTheme, addNotification, themeConfig } = useApp();
+  const { currentUser, theme, toggleTheme, addNotification, themeConfig, refreshUser } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [goal, setGoal] = useState(null);
+  const [devMode, setDevMode] = useState(false);
+
+  // The API Tests and Clear Cache pages are only offered when the server has DEV_MODE on.
+  useEffect(() => {
+    if (!isOwner(currentUser)) return setDevMode(false);
+    getEnabled().then((r) => setDevMode(r.data.data.enabled)).catch(() => setDevMode(false));
+  }, [isOwner(currentUser)]);
 
   // Monthly goal for the sidebar: on page change, and when Stats Overview saves a new goal.
   useEffect(() => {
-    if (currentUser?.role !== "ADMIN") return;
+    if (!can(currentUser, "reports")) return setGoal(null);
     const loadGoal = () =>
       dashboardService.getGoal().then((r) => setGoal(r.data.data)).catch(() => setGoal(null));
     loadGoal();
     window.addEventListener("store:goal-updated", loadGoal);
     return () => window.removeEventListener("store:goal-updated", loadGoal);
-  }, [location.pathname, currentUser?.role]);
+  }, [location.pathname, can(currentUser, "reports")]);
+
+  useEffect(() => setIsMobileOpen(false), [location.pathname]);
+
+  // The owner can change what staff may open at any time: keep the menu right.
+  useEffect(() => {
+    if (currentUser?.role === "STAFF") refreshUser();
+  }, [location.pathname]);
 
   // Auto-route locks
   React.useEffect(() => {
-    if (!currentUser || currentUser.role !== "ADMIN") {
+    if (!isTeam(currentUser)) {
       addNotification(
         "error",
-        "Only admins can open the admin panel.",
+        "Only the store's team can open the admin panel.",
       );
       navigate("/account");
     }
   }, [currentUser, navigate]);
 
-  const sidebarLinks = [
-    { to: '/admin/dashboard', label: 'Stats Overview', icon: LayoutDashboard },
-    { to: '/admin/products', label: 'Product Inventory', icon: Box },
-    { to: '/admin/categories', label: 'Product Categories', icon: Tag },
-    { to: '/admin/orders', label: 'Order Processing', icon: ShoppingBag },
-    { to: '/admin/customers', label: 'Customer Logs', icon: Users },
-    { to: '/admin/reviews', label: 'Product Reviews', icon: Star },
-    { to: '/admin/coupons', label: 'Coupons', icon: TicketPercent },
-    { to: '/admin/notifications', label: 'Notifications', icon: BellRing },
-    { to: '/admin/campaigns', label: 'Bulk Messages', icon: Megaphone },
-    { to: '/admin/reports', label: 'Reports Hub', icon: BarChart3 },
-    { to: '/admin/theme', label: 'Theme & Styling', icon: Palette }
+  const allLinks = [
+    { group: 'Overview', to: '/admin/dashboard', label: 'Stats Overview', icon: LayoutDashboard },
+    { group: 'Catalogue', to: '/admin/products', label: 'Product Inventory', icon: Box },
+    { group: 'Catalogue', to: '/admin/categories', label: 'Product Categories', icon: Tag },
+    { group: 'Sales', to: '/admin/orders', label: 'Order Processing', icon: ShoppingBag },
+    { group: 'Sales', to: '/admin/returns', label: 'Returns', icon: Undo2 },
+    { group: 'Sales', to: '/admin/customers', label: 'Customer Logs', icon: Users },
+    { group: 'Catalogue', to: '/admin/reviews', label: 'Product Reviews', icon: Star },
+    { group: 'Marketing', to: '/admin/coupons', label: 'Coupons', icon: TicketPercent },
+    { group: 'Marketing', to: '/admin/notifications', label: 'Notifications', icon: BellRing },
+    { group: 'Marketing', to: '/admin/campaigns', label: 'Bulk Messages', icon: Megaphone },
+    { group: 'Overview', to: '/admin/reports', label: 'Reports Hub', icon: BarChart3 },
+    { group: 'Settings', to: '/admin/theme', label: 'Theme & Styling', icon: Palette },
+    { group: 'Marketing', to: '/admin/seo', label: 'SEO', icon: SearchCheck },
+    { group: 'Settings', to: '/admin/policies', label: 'Policy Pages', icon: FileText },
+    { group: 'Settings', to: '/admin/payments', label: 'Payments', icon: CreditCard },
+    { group: 'Settings', to: '/admin/business', label: 'Invoices & GST', icon: ReceiptIndianRupee },
+    { group: 'Settings', to: '/admin/staff', label: 'Staff', icon: UserCog },
+    { group: 'Settings', to: '/admin/backups', label: 'Backups', icon: DatabaseBackup },
+    { group: 'Developer', to: '/admin/tests', label: 'API Tests', icon: FlaskConical, devOnly: true },
+    { group: 'Developer', to: '/admin/cache', label: 'Clear Cache', icon: BrushCleaning, devOnly: true }
   ];
+  const sidebarLinks = allLinks.filter((link) => canOpen(currentUser, link.to) && (!link.devOnly || devMode));
+  // Nothing of the page is shown, and none of its data asked for, without access.
+  if (!isTeam(currentUser)) return null;
+  if (/^\/admin\/?$/.test(location.pathname) && sidebarLinks.length) return <Navigate to={sidebarLinks[0].to} replace />;
+  const allowed = canOpen(currentUser, location.pathname);
 
-  return (
-    <div className="min-h-screen bg-[#FDFCF8] dark:bg-stone-950 flex font-sans text-[#2D2926] dark:text-stone-100">
-      
-      {/* 1. Left Sidebar - Desktop */}
-      <aside className="hidden lg:flex flex-col w-64 bg-stone-900 border-r border-[#D4AF37]/35 text-white flex-shrink-0">
-        
-        {/* Brand identity header */}
-        <div className="p-6 border-b border-[#D4AF37]/20 flex items-center gap-3 select-none">
-          <svg
-            viewBox="0 0 100 100"
-            className="w-10 h-10 text-gold-400 fill-none flex-shrink-0"
-          >
-            <rect x="15" y="15" width="70" height="70" rx="12" stroke="currentColor" strokeWidth="2.5" className="stroke-gold-400/20" />
-            <rect x="20" y="20" width="60" height="60" rx="8" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" className="stroke-gold-400/30" />
-            <path d="M32 72 V48 C32 38 40 32 50 32 C60 32 68 38 68 48 V72" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="stroke-gold-300" />
-            <path d="M38 72 V48 C38 41.5 43.5 37 50 37 C56.5 37 62 41.5 62 48 V72" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" className="stroke-gold-400/60" />
-            <path d="M50 44 L53.5 50 L50 56 L46.5 50 Z" fill="currentColor" stroke="currentColor" strokeWidth="1" className="text-gold-400 fill-current" />
-            <path d="M50 32 V23" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="stroke-gold-300" />
-            <circle cx="50" cy="21" r="2.5" className="fill-gold-300" />
-            <path d="M26 72 H74" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" className="stroke-gold-300" />
-          </svg>
-          <div className="flex flex-col">
-            <span className="font-serif text-sm font-bold tracking-[0.08em] text-gold-200 leading-tight">
-              {themeConfig?.logoText || "Store"}
-            </span>
-            <span className="text-[8px] uppercase tracking-[0.2em] font-extrabold text-gold-400 mt-0.5 leading-none block">
-              Admin
-            </span>
-          </div>
-        </div>
-
-        {/* Sidebar Nav Links */}
-        <nav className="flex-1 mt-4 px-4 space-y-1 bg-transparent text-xs font-bold uppercase tracking-wider">
-          {sidebarLinks.map((link) => {
-            const Icon = link.icon;
-            const isActive = location.pathname.startsWith(link.to);
-
-            return (
-              <Link
-                key={link.to}
-                to={link.to}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${
-                  isActive
-                    ? 'bg-gold-500 text-stone-950 font-extrabold shadow-sm'
-                    : 'text-stone-300 hover:text-white hover:bg-stone-800'
-                }`}
-              >
-                <Icon className={`w-4.5 h-4.5 ${isActive ? 'text-stone-950' : 'text-gold-500'}`} />
-                {link.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Monthly Goal widget (real figures; set on Stats Overview) */}
-        {goal && (
-          <div className="p-6">
-            <Link to="/admin/dashboard" className="block rounded-xl bg-gold-100/10 p-4 border border-[#D4AF37]/25 hover:border-[#D4AF37]/50">
-              <p className="text-xs text-gold-400 uppercase font-bold tracking-wider">Monthly Goal</p>
+  // Real figures; the goal is set on Stats Overview.
+  const goalBox = goal && (
+          <div className="px-3 pb-3">
+            <Link to="/admin/dashboard" className="block rounded-xl bg-stone-800 p-4 hover:bg-stone-700 transition-colors duration-200">
+              <p className="text-xs font-semibold text-white">Monthly goal</p>
               {goal.target ? (
                 <>
                   <div className="mt-2 h-2 w-full rounded-full bg-white/10 overflow-hidden">
                     <div className="h-2 rounded-full bg-gold-500" style={{ width: `${Math.min(goal.progress ?? 0, 100)}%` }}></div>
                   </div>
-                  <p className="mt-2 text-[10px] text-stone-400">
+                  <p className="mt-2 text-xs text-stone-300">
                     {goal.progress}% of ₹{goal.target.toLocaleString("en-IN")} reached · {goal.daysLeft} days left
                   </p>
                 </>
               ) : (
-                <p className="mt-2 text-[10px] text-stone-400">
+                <p className="mt-2 text-xs text-stone-300">
                   ₹{goal.revenue.toLocaleString("en-IN")} sold this month. Set a goal on Stats Overview.
                 </p>
               )}
             </Link>
           </div>
-        )}
+        );
+  const current = allLinks.find((link) => location.pathname.startsWith(link.to));
+  const brand = (
+    <span className="flex items-center gap-2.5 min-w-0 text-gold-400">
+      <StoreLogo className="w-8 h-8" />
+      <span className="min-w-0">
+        <span className="block truncate font-serif text-sm font-bold text-white capitalize">{themeConfig?.logoText || 'Store'}</span>
+        <span className="block text-xs text-stone-400">Admin</span>
+      </span>
+    </span>
+  );
 
-        {/* Support panel / Exit */}
-        <div className="p-4 border-t border-[#D4AF37]/20 space-y-2 text-xs">
-          <Link
-            to="/"
-            className="flex items-center gap-2 px-3 py-2 text-gold-400 font-bold hover:text-white hover:underline cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            View store
-          </Link>
-        </div>
+  return (
+    <div className="min-h-screen bg-stone-50 dark:bg-stone-950 flex font-sans text-stone-800 dark:text-stone-100">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-stone-900 focus:text-white focus:text-sm focus:font-semibold">Skip to content</a>
+
+      <aside className="hidden lg:flex flex-col w-60 shrink-0 sticky top-0 h-screen bg-stone-900 text-white border-r border-stone-800">
+        <div className="h-16 px-6 flex items-center border-b border-stone-800">{brand}</div>
+        <NavLinks links={sidebarLinks} path={location.pathname} />
+        {goalBox}
       </aside>
 
-      {/* Mobile Drawer */}
       {isMobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex animate-fade-in font-sans">
-          {/* overlay */}
+        <div className="lg:hidden fixed inset-0 z-50 flex" onKeyDown={(e) => e.key === 'Escape' && setIsMobileOpen(false)}>
           <div className="absolute inset-0 bg-stone-950/60" onClick={() => setIsMobileOpen(false)} />
-          
-          <aside className="relative flex flex-col w-64 bg-stone-900 text-white z-10 border-r border-[#D4AF37]/30">
-            <div className="p-6 border-b border-[#D4AF37]/20 flex justify-between items-center">
-              <span className="font-serif text-lg font-bold text-gold-400">Admin</span>
-              <button onClick={() => setIsMobileOpen(false)} className="text-white hover:text-gold-400">
-                <X className="w-5 h-5" />
-              </button>
+          <aside role="dialog" aria-modal="true" aria-label="Menu" className="relative flex flex-col w-72 max-w-[85vw] h-dvh bg-stone-900 text-white">
+            <div className="h-16 pl-6 pr-3 flex items-center justify-between gap-3 border-b border-stone-800">
+              {brand}
+              <button type="button" autoFocus onClick={() => setIsMobileOpen(false)} aria-label="Close menu" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-lg hover:bg-stone-800"><X className="w-5 h-5" /></button>
             </div>
-
-            <nav className="flex-1 p-4 space-y-1 text-xs font-bold uppercase tracking-wider">
-              {sidebarLinks.map((link) => {
-                const Icon = link.icon;
-                const isActive = location.pathname.startsWith(link.to);
-
-                return (
-                  <Link
-                    key={link.to}
-                    to={link.to}
-                    onClick={() => setIsMobileOpen(false)}
-                    className={`flex items-center gap-3 p-3 rounded-lg transition-all ${
-                      isActive ? 'bg-gold-500 text-stone-950 font-bold' : 'hover:bg-stone-800 text-stone-300 hover:text-white'
-                    }`}
-                  >
-                    <Icon className={`w-4.5 h-4.5 ${isActive ? 'text-stone-950' : 'text-gold-500'}`} />
-                    {link.label}
-                  </Link>
-                );
-              })}
-            </nav>
-
-            <div className="p-4 border-t border-[#D4AF37]/20">
-              <Link to="/" onClick={() => setIsMobileOpen(false)} className="flex items-center gap-2 text-xs text-gold-400 font-bold uppercase tracking-wider hover:text-white">
-                <ArrowLeft className="w-4 h-4" />
-                Storefront
-              </Link>
-            </div>
+            <NavLinks links={sidebarLinks} path={location.pathname} />
           </aside>
         </div>
       )}
 
-      {/* 2. Right Body Stage */}
       <div className="flex-grow flex flex-col min-w-0">
-        
-        {/* top header banner */}
-        <header className="sticky top-0 z-20 bg-white/80 dark:bg-stone-950/80 backdrop-blur-md border-b border-stone-100 dark:border-stone-800 h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 py-3 w-full">
-          <div className="flex items-center gap-3 w-full">
-            {/* Mobile menu trigger */}
-            <button
-              onClick={() => setIsMobileOpen(true)}
-              className="lg:hidden p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-900 text-stone-600"
-            >
-              <Menu className="w-5.5 h-5.5 text-stone-950 dark:text-stone-100" />
+        <header className="sticky top-0 z-20 h-16 px-4 sm:px-6 lg:px-8 flex items-center gap-2 bg-white dark:bg-stone-900 border-b border-stone-200 dark:border-stone-800">
+          <button type="button" onClick={() => setIsMobileOpen(true)} aria-label="Open menu" className="btn-icon lg:hidden -ml-2.5"><Menu className="w-5 h-5" /></button>
+          <p className="min-w-0 truncate text-sm font-semibold text-stone-800 dark:text-stone-100">{current?.label ?? 'Admin'}</p>
+          <div className="ml-auto flex items-center gap-2 shrink-0">
+            <button type="button" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} className="btn-icon">
+              {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
-            
-            <div className="flex items-center gap-2 text-xs sm:text-xs font-semibold text-stone-500 dark:text-gold-200">
-              <span className="hidden sm:inline opacity-50">Admin Panel</span>
-              <span className="hidden sm:inline opacity-50">/</span>
-              <span className="font-bold flex items-center gap-1.5 dark:text-stone-200 uppercase tracking-wider text-xs">
-                {sidebarLinks.find((link) => location.pathname.startsWith(link.to))?.label ?? "Admin"}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 text-xs font-bold">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="p-1.5 rounded-full text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-900 transition-colors cursor-pointer"
-              title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-            >
-              {theme === "dark" ? <Sun className="w-4.5 h-4.5 text-gold-400" /> : <Moon className="w-4.5 h-4.5" />}
-            </button>
-            {/* Store Portal link */}
-            <Link
-              to="/shop"
-              className="px-3.5 py-1.5 border border-[#D4AF37]/35 rounded-lg text-[#2D2926] hover:bg-gold-500 hover:text-stone-950 dark:text-stone-300 transition-all font-bold uppercase tracking-wider whitespace-nowrap block"
-            >
-              <span className="sm:hidden">Store →</span>
-              <span className="hidden sm:inline">Examine Store Front →</span>
+            <Link to="/" className="inline-flex items-center gap-1.5 min-h-10 px-3.5 rounded-lg border border-stone-300 dark:border-stone-700 text-sm font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors duration-200 capitalize">
+              <ArrowLeft className="w-4 h-4" /> View store
+            </Link>
+            <Link to="/account" aria-label={`Your account, ${currentUser.firstName}`} title="Your account" className="btn-icon -mr-2">
+              <Avatar photo={currentUser.photo} />
             </Link>
           </div>
         </header>
 
-        {/* Content Outlet Box */}
-        <main className="flex-grow p-4 sm:p-6 lg:p-8 overflow-y-auto has-[[data-save-bar]]:overflow-visible bg-[#FDFCF8] dark:bg-stone-900 bg-stone-50/50">
-          <Suspense fallback={<p role="status" className="text-sm text-stone-500">Loading…</p>}><Outlet /></Suspense>
+        <main id="main" tabIndex={-1} className="!outline-none flex-grow p-4 sm:p-6 lg:p-8 overflow-y-auto has-[[data-save-bar]]:overflow-visible">
+          {allowed
+            ? <Suspense fallback={<p role="status" className="text-sm text-stone-500">Loading…</p>}><Outlet /></Suspense>
+            : (
+              <div role="alert" className="max-w-md space-y-3 text-sm text-stone-700 dark:text-stone-300">
+                <h1 className="font-serif text-xl font-bold text-stone-900 dark:text-white">You don't have access to this page</h1>
+                <p>Ask the store's owner if you need it for your work.</p>
+                {sidebarLinks.length > 0 && <Link to={sidebarLinks[0].to} className="inline-block font-semibold underline">Go to {sidebarLinks[0].label}</Link>}
+              </div>
+            )}
         </main>
       </div>
 

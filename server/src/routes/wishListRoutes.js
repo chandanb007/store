@@ -9,7 +9,7 @@ const router = express.Router();
 // Public: prices and stock for a signed-out shopper's list. Nothing is stored.
 router.get("/details", wishListController.getDetails);
 
-router.use(auth, allowRoles("CUSTOMER", "ADMIN"));
+router.use(auth, allowRoles("CUSTOMER", "STAFF", "ADMIN"));
 router.get("/", wishListController.getWishList);
 router.post("/", validate(addToWishListSchema), wishListController.addItems);
 router.delete("/:variantId", wishListController.removeItem);

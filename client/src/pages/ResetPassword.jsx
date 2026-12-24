@@ -9,12 +9,13 @@ const inputClass =
 
 // The link from the email: /reset-password#token=...
 // The token is after the #, which the browser never sends to any server.
-const readToken = () => new URLSearchParams(window.location.hash.slice(1)).get("token") || "";
+const readHash = (name) => new URLSearchParams(window.location.hash.slice(1)).get(name) || "";
 
 export const ResetPassword = () => {
   const { login, addNotification, currentUser } = useApp();
   const navigate = useNavigate();
-  const [token] = useState(readToken);
+  const [token] = useState(() => readHash("token"));
+  const [invited] = useState(() => Boolean(readHash("welcome"))); // a new staff member
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [show, setShow] = useState(false);
@@ -37,10 +38,10 @@ export const ResetPassword = () => {
     setError("");
     try {
       const response = await resetPassword(token, password);
-      addNotification("success", response.data.message);
+      addNotification("success", invited ? "Your password is saved." : response.data.message);
       // Sign in with the new password: this also moves a guest cart over.
       await login(response.data.data.email, password);
-      navigate("/account", { replace: true });
+      navigate(invited ? "/admin" : "/account", { replace: true });
     } catch (err) {
       const message = err.response?.data?.message || "The password couldn't be reset. Please try again.";
       setError(message);
@@ -49,16 +50,17 @@ export const ResetPassword = () => {
     setBusy(false);
   };
 
-  const card = "bg-white dark:bg-stone-900 border border-stone-100/45 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-xl space-y-6";
+  const card = "bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-6 sm:p-8 rounded-2xl shadow-xl space-y-6";
 
   return (
     <div className="max-w-md mx-auto px-4 py-16">
       <div className={card}>
         <div className="text-center space-y-2">
           <div className="mx-auto w-12 h-12 rounded-full bg-gold-500/15 flex items-center justify-center">
-            <KeyRound className="w-5 h-5 text-gold-600" />
+            <KeyRound className="w-5 h-5 text-gold-700 dark:text-gold-400" />
           </div>
-          <h1 className="font-serif text-2xl font-bold text-stone-900 dark:text-white">Choose a new password</h1>
+          <h1 className="page-title">{invited ? "Welcome to the team" : "Choose a new password"}</h1>
+          {invited && <p className="text-sm text-stone-600 dark:text-stone-300">Choose a password for your staff account. You'll sign in with your email and this password.</p>}
           {currentUser && (
             <p className="text-xs text-stone-500 dark:text-stone-400">
               You're signed in as {currentUser.email}. The new password is for the account the email was sent to.
@@ -69,15 +71,15 @@ export const ResetPassword = () => {
         {!token || expired ? (
           <div role="alert" className="space-y-4 text-center">
             <p className="text-sm text-stone-700 dark:text-stone-200 leading-relaxed">
-              {token ? error : "This reset link is incomplete. Open the link from the email again, or ask for a new one."}
+              {token ? error : "This link is incomplete. Open it from the email again, or ask for a new one."}
             </p>
-            <Link to="/account" className="inline-block px-5 py-3 rounded-xl bg-gold-500 hover:bg-gold-600 text-stone-950 text-xs font-bold uppercase tracking-wider">
+            <Link to="/account" className="btn-primary">
               Ask for a new link
             </Link>
-            <p className="text-xs text-stone-500 dark:text-stone-400">On the sign-in page, choose "Forgot password?".</p>
+            <p className="text-xs text-stone-500 dark:text-stone-400">On the sign-in page, choose "Forgot password?" and enter your email.</p>
           </div>
         ) : (
-          <form onSubmit={submit} className="space-y-4 text-xs font-semibold text-stone-500 dark:text-stone-400" noValidate>
+          <form onSubmit={submit} className="space-y-4 text-sm font-medium text-stone-700 dark:text-stone-300" noValidate>
             <div className="space-y-1.5">
               <label htmlFor="reset-new">New password *</label>
               <div className="relative">
@@ -97,7 +99,7 @@ export const ResetPassword = () => {
                   type="button"
                   onClick={() => setShow((s) => !s)}
                   aria-label={show ? "Hide passwords" : "Show passwords"}
-                  className="absolute right-3 top-3 text-stone-400 hover:text-stone-600 cursor-pointer"
+                  className="absolute right-3 top-3 text-stone-500 dark:text-stone-400 hover:text-stone-600 cursor-pointer"
                 >
                   {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -121,7 +123,7 @@ export const ResetPassword = () => {
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-3.5 disabled:opacity-60 bg-gold-500 hover:bg-gold-600 text-stone-950 font-bold uppercase rounded-xl tracking-wider cursor-pointer shadow-md"
+              className="btn-primary w-full"
             >
               {busy ? "Saving…" : "Save new password"}
             </button>

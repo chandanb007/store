@@ -5,7 +5,7 @@ const { reviewSchema } = require("../validators/reviewValidator");
 const reviewController = require("../controllers/reviewController");
 
 const router = express.Router();
-const shopper = [auth, allowRoles("CUSTOMER", "ADMIN")];
+const shopper = [auth, allowRoles("CUSTOMER", "STAFF", "ADMIN")];
 
 router.get("/recent", reviewController.getRecent); // public
 router.get("/product/:productId", reviewController.getProductReviews); // public

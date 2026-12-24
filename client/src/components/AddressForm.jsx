@@ -43,10 +43,10 @@ export const validateAddress = (form) => {
 const Field = ({ label,name,error,optional,children }) => (
   <div className="space-y-1">
     <label htmlFor={`addr-${name}`} className="block text-xs font-semibold text-stone-600 dark:text-stone-300">
-      {label} {optional && <span className="font-normal text-stone-400">(optional)</span>}
+      {label} {optional && <span className="font-normal text-stone-500 dark:text-stone-400">(optional)</span>}
     </label>
     {children}
-    {error && <p id={`addr-${name}-error`} className="text-[11px] text-red-600">{error}</p>}
+    {error && <p id={`addr-${name}-error`} className="text-xs text-red-600">{error}</p>}
   </div>
 );
 
@@ -158,10 +158,10 @@ export const AddressForm = ({ initial,onSave,onCancel,saving,canBeDefault,submit
       )}
 
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm font-semibold text-stone-600 dark:text-stone-300 border border-stone-300 dark:border-stone-700">
+        <button type="button" onClick={onCancel} className="btn-outline">
           Cancel
         </button>
-        <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 disabled:opacity-60">
+        <button type="submit" disabled={saving} className="btn-primary">
           {saving && <Loader2 className="w-4 h-4 animate-spin" />}
           {submitLabel}
         </button>

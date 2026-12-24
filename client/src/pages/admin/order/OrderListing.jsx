@@ -1,8 +1,5 @@
 import { useApp } from "../../../contexts/AppContext.jsx";
 import {
-    ShoppingCart,
-    UserRound,
-    CalendarClock,
     Edit2,
     RefreshCw,
 } from "lucide-react";
@@ -35,6 +32,7 @@ const filterConfig = [
             { label: "Received",value: "SUCCESS" },
             { label: "Failed",value: "FAILED" },
             { label: "Refunded",value: "REFUNDED" },
+            { label: "Online refund failed",value: "REFUND_FAILED" },
         ],
         width: "sm",
     },
@@ -126,7 +124,7 @@ const formatDate = (date) => {
 const formatCurrency = (amount) => {
     if (amount === null || amount === undefined) return "-";
     return `₹${Number(amount).toLocaleString("en-IN",{
-        minimumFractionDigits: 2,
+        minimumFractionDigits: Number.isInteger(Number(amount)) ? 0 : 2,
         maximumFractionDigits: 2,
     })}`;
 };
@@ -180,8 +178,9 @@ export const OrderListing = () => {
     const handleStatusTab = (status) => applyFilters({ ...filters,status });
 
     return (
-        <>
-            <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="space-y-4">
+            <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100">Orders</h1>
+            <div className="flex flex-wrap items-center gap-2">
                 {STATUS_TABS.map(([status,label]) => {
                     const count = status ? statusCounts[status] ?? 0 : totalOrders;
                     const active = applied.status === status;
@@ -204,7 +203,7 @@ export const OrderListing = () => {
                     type="button"
                     onClick={() => load()}
                     title="Refresh"
-                    className="ml-auto p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 hover:text-gold-600"
+                    className="ml-auto p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:text-gold-700"
                 >
                     <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
                 </button>
@@ -218,27 +217,26 @@ export const OrderListing = () => {
                 onClear={handleClearFilters}
             />
 
-            <div className="overflow-hidden rounded-2xl border border-stone-200/40 bg-white text-xs shadow-xs transition-all duration-300 hover:shadow-md dark:border-stone-800/30 dark:bg-stone-900/60">
+            <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white text-sm dark:border-stone-800 dark:bg-stone-900">
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left font-sans text-[#2D2926] dark:text-stone-100">
+                    <table className="w-full text-left font-sans text-stone-800 dark:text-stone-100">
                         <thead>
-                            <tr className="border-b border-stone-100 bg-[#FDFCF8] text-[9px] font-bold uppercase tracking-widest text-stone-400 dark:border-stone-800 dark:bg-stone-950/20">
-                                <th className="px-4 py-3">#</th>
-                                <th className="px-4 py-3">Order Number</th>
+                            <tr className="border-b border-stone-100 bg-stone-50 text-xs font-semibold text-stone-500 dark:text-stone-400 dark:border-stone-800 dark:bg-stone-950/20">
+                                <th className="px-4 py-3">Order</th>
                                 <th className="px-4 py-3">Customer</th>
-                                <th className="px-4 py-3">Order Date</th>
+                                <th className="px-4 py-3">Placed</th>
                                 <th className="px-4 py-3">Items</th>
                                 <th className="px-4 py-3">Status</th>
                                 <th className="px-4 py-3">Payment</th>
-                                <th className="px-4 py-3 text-right">Grand Total</th>
-                                <th className="px-4 py-3 text-center">Admin Controls</th>
+                                <th className="px-4 py-3 text-right">Total</th>
+                                <th className="px-4 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
 
                         <tbody className={`divide-y divide-stone-100 whitespace-nowrap font-medium text-stone-700 dark:divide-stone-800/40 dark:text-stone-300 ${loading ? "opacity-60" : ""}`}>
                             {orderList.length === 0 ? (
                                 <tr>
-                                    <td colSpan={9} className="px-4 py-10 text-center text-stone-400">
+                                    <td colSpan={8} className="px-4 py-10 text-center text-stone-500 dark:text-stone-400">
                                         {loading ? "Loading orders..." : "No orders found."}
                                     </td>
                                 </tr>
@@ -247,28 +245,16 @@ export const OrderListing = () => {
                                     <tr
                                         key={order.id}
                                         onClick={() => setOrderId(order.id)}
-                                        className="cursor-pointer hover:bg-[#FDFCF8] dark:hover:bg-stone-950/10 transition-colors"
+                                        className="cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-950/10 transition-colors"
                                     >
-                                        <td className="py-3 px-4 text-stone-400">
-                                            {((pagination?.page ?? 1) - 1) * (pagination?.pageSize ?? PAGE_SIZE) + index + 1}
+                                        <td className="py-3 px-4">
+                                            <span className="font-semibold text-stone-900 dark:text-stone-100">{order.orderNumber}</span>
                                         </td>
                                         <td className="py-3 px-4">
-                                            <span className="px-2 py-0.5 rounded-full bg-gold-100 dark:bg-gold-900/20 text-[10px] font-bold uppercase tracking-wider text-gold-700 dark:text-gold-200 flex items-center gap-1 w-fit border border-[#D4AF37]/20">
-                                                <ShoppingCart className="w-3 h-3 text-gold-600" />
-                                                {order.orderNumber}
-                                            </span>
+                                            {order.fullName}
                                         </td>
                                         <td className="py-3 px-4">
-                                            <span className="font-bold text-xs flex items-center gap-1.5">
-                                                <UserRound className="w-3 h-3 text-gold-600" />
-                                                {order.fullName}
-                                            </span>
-                                        </td>
-                                        <td className="py-3 px-4">
-                                            <span className="font-mono text-xs flex items-center gap-1.5">
-                                                <CalendarClock className="w-3 h-3 text-gold-600" />
-                                                {formatDate(order.createdAt)}
-                                            </span>
+                                            <span className="tabular-nums text-stone-600 dark:text-stone-300">{formatDate(order.createdAt)}</span>
                                         </td>
                                         <td className="py-3 px-4">
                                             {(order.items ?? []).reduce((sum,item) => sum + item.qty,0)}
@@ -279,24 +265,24 @@ export const OrderListing = () => {
                                         <td className="py-3 px-4">
                                             {order.payment ? (
                                                 <span className="flex items-center gap-1.5">
-                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getPaymentStatusClasses(order.payment.paymentStatus)}`}>
+                                                    <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${getPaymentStatusClasses(order.payment.paymentStatus)}`}>
                                                         {order.payment.paymentStatus === "SUCCESS" ? "Received" : formatStatus(order.payment.paymentStatus)}
                                                     </span>
-                                                    <span className="text-[10px] text-stone-400">{order.payment.paymentMethod}</span>
+                                                    <span className="text-xs text-stone-500 dark:text-stone-400">{order.payment.paymentMethod}</span>
                                                 </span>
                                             ) : "-"}
                                         </td>
-                                        <td className="py-3 px-4 text-right font-bold font-mono">
+                                        <td className="py-3 px-4 text-right font-semibold tabular-nums">
                                             {formatCurrency(order.grandTotal)}
                                         </td>
-                                        <td className="py-3 px-4 text-center">
+                                        <td className="py-2 px-4 text-right">
                                             <button
                                                 type="button"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     setOrderId(order.id);
                                                 }}
-                                                className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-800 text-stone-400 hover:text-gold-500 hover:border-gold-300 dark:hover:border-gold-700 hover:scale-105 transition-all cursor-pointer"
+                                                className="p-1.5 rounded-lg border border-stone-200 dark:border-stone-800 text-stone-500 dark:text-stone-400 hover:text-gold-500 hover:border-gold-300 dark:hover:border-gold-700 hover:scale-105 transition-all cursor-pointer"
                                                 title="Open order"
                                             >
                                                 <Edit2 className="w-3.5 h-3.5" />
@@ -305,7 +291,7 @@ export const OrderListing = () => {
                                                 order={order}
                                                 label=""
                                                 iconClassName="w-3.5 h-3.5"
-                                                className="ml-1.5 p-1.5 rounded-lg border border-stone-200 dark:border-stone-800 text-stone-400 hover:text-gold-500 hover:border-gold-300 dark:hover:border-gold-700 transition-all"
+                                                className="ml-1.5 p-1.5 rounded-lg border border-stone-200 dark:border-stone-800 text-stone-500 dark:text-stone-400 hover:text-gold-500 hover:border-gold-300 dark:hover:border-gold-700 transition-all"
                                             />
                                         </td>
                                     </tr>
@@ -335,6 +321,6 @@ export const OrderListing = () => {
                     onClose={() => setOrderId(null)}
                 />
             )}
-        </>
+        </div>
     );
 };

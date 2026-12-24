@@ -230,9 +230,9 @@ export const ImportProducts = () => {
   const listed = products.filter((p) => !show || p.action === show);
   return (
     <div className="max-w-4xl space-y-4 text-sm text-stone-700 dark:text-stone-300">
-      <Link to="/admin/products" className="inline-flex items-center gap-1.5 font-semibold"><ArrowLeft className="w-4 h-4" /> All products</Link>
+      <Link to="/admin/products" className="inline-flex items-center gap-1.5 font-semibold capitalize"><ArrowLeft className="w-4 h-4" /> All products</Link>
       <div>
-        <h1 className="font-serif text-2xl font-bold text-stone-900 dark:text-stone-100">Import many products</h1>
+        <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100">Import many products</h1>
         <p>Add new products or change prices and stock with an Excel sheet. You see what will happen before anything is saved.</p>
       </div>
 

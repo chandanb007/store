@@ -57,7 +57,7 @@ export const CampaignDetail = ({ campaign, onChange, onBack, onCopy }) => {
 
   return (
     <div className="space-y-4">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 dark:text-stone-300 hover:text-gold-600 cursor-pointer">
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 dark:text-stone-300 hover:text-gold-700 cursor-pointer">
         <ArrowLeft className="w-4 h-4" /> All bulk messages
       </button>
 
@@ -111,7 +111,7 @@ export const CampaignDetail = ({ campaign, onChange, onBack, onCopy }) => {
       <section className={`${panelClass} overflow-x-auto`}>
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            <tr className="text-left text-xs font-semibold text-stone-500 dark:text-stone-400">
               {["Customer", "To", "Result"].map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}
             </tr>
           </thead>
@@ -126,14 +126,14 @@ export const CampaignDetail = ({ campaign, onChange, onBack, onCopy }) => {
                 </td>
               </tr>
             ))}
-            {people?.recipients.length === 0 && <tr><td colSpan={3} className="px-4 py-8 text-center text-stone-500">Nobody here.</td></tr>}
+            {people?.recipients.length === 0 && <tr><td colSpan={3} className="px-4 py-8 text-center text-stone-500 dark:text-stone-400">Nobody here.</td></tr>}
           </tbody>
         </table>
         {people && <Pages page={people.page} totalPages={people.totalPages} onChange={setPage} />}
       </section>
 
       <section className={`${panelClass} p-5`}>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2">Message</h3>
+        <h3 className="text-xs font-semibold text-stone-500 dark:text-stone-400 mb-2">Message</h3>
         {campaign.subject && <p className="font-semibold text-sm text-stone-900 dark:text-stone-100 mb-1">{campaign.subject}</p>}
         <p className="text-sm text-stone-700 dark:text-stone-300 whitespace-pre-wrap break-words">{campaign.message}</p>
       </section>

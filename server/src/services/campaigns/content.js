@@ -33,7 +33,7 @@ const SCHEMAS = {
 };
 
 const checkChannel = (channel) => {
-  if (!SCHEMAS[channel]) throw new AppError("Choose email or SMS.", 400);
+  if (typeof channel !== "string" || !Object.hasOwn(SCHEMAS, channel)) throw new AppError("Choose email or SMS.", 400);
   return channel;
 };
 const checkContent = (channel, input) => {

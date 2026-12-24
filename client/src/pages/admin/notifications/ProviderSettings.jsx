@@ -116,7 +116,7 @@ export const ProviderSettings = ({ provider, onSaved }) => {
       <input type="radio" name="mode" value={value} checked={form.mode === value} onChange={() => change({ mode: value })} className="mt-1 accent-gold-500" />
       <span>
         <span className="flex items-center gap-1.5 font-semibold text-sm text-stone-900 dark:text-stone-100">
-          <Icon className="w-4 h-4 text-gold-600" /> {title}
+          <Icon className="w-4 h-4 text-gold-700 dark:text-gold-400" /> {title}
         </span>
         <span className="block text-xs text-stone-500 dark:text-stone-400 mt-0.5">{text}</span>
       </span>

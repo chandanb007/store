@@ -43,7 +43,7 @@ export const ChannelSwitches = ({ channels, provider, smsProvider, onSaved }) =>
         const on = channels[key];
         return (
           <div key={key} className={`${panelClass} p-4 flex items-start gap-3`}>
-            <Icon className={`w-5 h-5 mt-0.5 shrink-0 ${on ? "text-gold-600" : "text-stone-400"}`} />
+            <Icon className={`w-5 h-5 mt-0.5 shrink-0 ${on ? "text-gold-700 dark:text-gold-400" : "text-stone-500 dark:text-stone-400"}`} />
             <div className="flex-1 min-w-0">
               <p id={`channel-${key}`} className="text-sm font-semibold text-stone-900 dark:text-stone-100">{name} notifications</p>
               <p className="text-xs text-stone-500 dark:text-stone-400 break-words">{text}</p>

@@ -12,7 +12,7 @@ sharp.cache(false); // otherwise Windows keeps the original open and it can't be
 
 const WIDTHS = [240, 800, 1600];
 const UPLOADS = path.join(__dirname, "../../uploads");
-const COPIES = path.join(__dirname, "../../data/photos");
+const COPIES = path.join(process.env.DATA_DIR || path.join(__dirname, "../../data"), "photos");
 const PHOTO = /\.(jpe?g|png|webp|avif)$/i; // not GIF: it may be animated
 
 const copyPath = (relative, width) => path.join(COPIES, String(width), `${relative}.webp`);
@@ -74,4 +74,4 @@ const deletePhotoSizes = async (storageKey) => {
   await Promise.all(WIDTHS.map((width) => fs.rm(copyPath(relative, width), { force: true })));
 };
 
-module.exports = { servePhotoSize, deletePhotoSizes };
+module.exports = { servePhotoSize, deletePhotoSizes, COPIES };

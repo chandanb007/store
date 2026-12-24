@@ -33,7 +33,7 @@ const Value = ({ value, onRename, onRemove }) => {
           className="bg-transparent outline-none border-b border-gold-500"
         />
       )}
-      <button type="button" onClick={onRemove} aria-label={`Remove ${value}`} className="p-0.5 rounded-full text-stone-500 hover:bg-stone-300 dark:hover:bg-stone-700 cursor-pointer"><X className="w-3.5 h-3.5" /></button>
+      <button type="button" onClick={onRemove} aria-label={`Remove ${value}`} className="p-0.5 rounded-full text-stone-500 dark:text-stone-400 hover:bg-stone-300 dark:hover:bg-stone-700 cursor-pointer"><X className="w-3.5 h-3.5" /></button>
     </span>
   );
 };
@@ -97,7 +97,7 @@ const OptionBox = ({ option, form, change, names, errors }) => {
           type="button"
           onClick={() => change((f) => ({ ...f, ...removeOption(f, option.id) }))}
           aria-label={`Remove option ${option.name}`}
-          className="sm:mt-5 p-2 rounded-lg text-stone-500 hover:text-red-600 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer justify-self-start"
+          className="sm:mt-5 p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:text-red-600 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer justify-self-start"
         >
           <Trash2 className="w-4 h-4" />
         </button>
@@ -154,7 +154,7 @@ export const OptionsEditor = ({ form, change, names, errors }) => {
       {listed && (
         <>
           {form.rows.length > 1 && <FillAll change={change} />}
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="text-xs text-stone-600 dark:text-stone-300">
                 <tr>
@@ -192,7 +192,7 @@ export const OptionsEditor = ({ form, change, names, errors }) => {
                       </td>
                       <td className="py-2">
                         {form.rows.length > 1 && (
-                          <button type="button" onClick={() => change((f) => ({ ...f, ...removeRow(f, row.key) }))} aria-label={`Remove ${name}`} className="p-2 rounded-lg text-stone-500 hover:text-red-600 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                          <button type="button" onClick={() => change((f) => ({ ...f, ...removeRow(f, row.key) }))} aria-label={`Remove ${name}`} className="p-2 rounded-lg text-stone-500 dark:text-stone-400 hover:text-red-600 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
                         )}
                       </td>
                     </tr>

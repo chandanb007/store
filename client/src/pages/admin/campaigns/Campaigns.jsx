@@ -74,14 +74,14 @@ export const Campaigns = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-serif text-xl font-bold text-stone-900 dark:text-white flex items-center gap-2">
-            <Megaphone className="w-5 h-5 text-gold-600" /> Bulk messages
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+            <Megaphone className="w-5 h-5 text-gold-700 dark:text-gold-400" /> Bulk messages
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400">Send one email or SMS to many customers.</p>
         </div>
         {listing && data && (
           <div className="flex gap-2">
-            <button type="button" onClick={loadList} title="Refresh" aria-label="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 hover:text-gold-600 cursor-pointer">
+            <button type="button" onClick={loadList} title="Refresh" aria-label="Refresh" className="p-2 rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:text-gold-700 cursor-pointer">
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
             <button type="button" onClick={() => setParams({ new: "1" })} className={primaryButton}><Plus className="w-4 h-4" /> New message</button>
@@ -90,7 +90,7 @@ export const Campaigns = () => {
       </div>
 
       {error && <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 text-red-700 text-sm border border-red-200">{error}</div>}
-      {!error && ((listing && !data) || ((id || copy) && !open)) && <p className="py-10 text-center text-sm text-stone-500">Loading...</p>}
+      {!error && ((listing && !data) || ((id || copy) && !open)) && <p className="py-10 text-center text-sm text-stone-500 dark:text-stone-400">Loading...</p>}
 
       {isNew && data && <CampaignEditor key="new" channels={data.channels} onBack={back} onSaved={show} />}
       {copy && open && (
@@ -107,7 +107,7 @@ export const Campaigns = () => {
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                <tr className="text-left text-xs font-semibold text-stone-500 dark:text-stone-400">
                   {["Name", "Type", "Sent to", "Status", "Progress", "Started"].map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}
                 </tr>
               </thead>
@@ -115,7 +115,7 @@ export const Campaigns = () => {
                 {data.campaigns.map((c) => (
                   <tr key={c.id} className="align-top">
                     <td className="px-4 py-3">
-                      <button type="button" onClick={() => setParams({ id: String(c.id) })} className="font-semibold text-left text-stone-900 dark:text-stone-100 hover:text-gold-600 hover:underline cursor-pointer">{c.name}</button>
+                      <button type="button" onClick={() => setParams({ id: String(c.id) })} className="font-semibold text-left text-stone-900 dark:text-stone-100 hover:text-gold-700 hover:underline cursor-pointer">{c.name}</button>
                     </td>
                     <td className="px-4 py-3">{CHANNEL[c.channel]}</td>
                     <td className="px-4 py-3">{audienceText(c.audience)}</td>

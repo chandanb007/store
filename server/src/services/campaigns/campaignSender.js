@@ -89,6 +89,11 @@ const sendOne = async (campaign, recipient) => {
     if (verdict === "later") {
       await mark(recipient.id, "QUEUED");
       await pause(campaign.id, error.message);
+      // Stopped for good meanwhile: then nobody is waiting any more.
+      await prisma.campaignRecipient.updateMany({
+        where: { id: recipient.id, status: "QUEUED", campaign: { status: "CANCELLED" } },
+        data: { status: "SKIPPED", detail: "The campaign was stopped" },
+      });
       return false;
     }
     await mark(recipient.id, verdict === "unsure" ? "UNSURE" : "FAILED", error.message);

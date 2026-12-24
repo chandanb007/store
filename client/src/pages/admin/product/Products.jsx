@@ -136,7 +136,7 @@ export const Products = () => {
   };
   const select = (name, label, options) => (
     <select aria-label={label} value={get(name)} onChange={(e) => setFilter({ [name]: e.target.value })} className={`${inputClass} sm:w-auto sm:max-w-48`}>
-      {options.map(([value, text_]) => <option key={value} value={value}>{text_}</option>)}
+      {options.map(([value, text_]) => <option className="capitalize" key={value} value={value}>{text_}</option>)}
     </select>
   );
 
@@ -144,7 +144,7 @@ export const Products = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 font-serif text-2xl font-bold text-stone-900 dark:text-stone-100"><Box className="w-5 h-5 text-gold-600" /> Products</h1>
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2"><Box className="w-5 h-5 text-gold-700 dark:text-gold-400" /> Products</h1>
           <p className="text-sm text-stone-600 dark:text-stone-300">Add products, change prices and keep stock up to date.</p>
         </div>
         <div className="flex gap-2">
@@ -155,7 +155,7 @@ export const Products = () => {
 
       <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
         <div className="relative col-span-2 flex-1 min-w-56">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500 dark:text-stone-400" />
           <input type="search" aria-label="Search products" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search by name, description or SKU" className={`${inputClass} pl-9`} />
         </div>
         {select("category", "Category", [["", "All categories"], ...categories.filter((c) => !c.deletedAt).map((c) => [String(c.id), c.name])])}
@@ -163,7 +163,7 @@ export const Products = () => {
         {select("stock", "Stock", [["", "Any stock"], ["low", "Running low"], ["out", "Out of stock"]])}
         {select("sort", "Sort by", [["", "Newest first"], ["oldest", "Oldest first"], ["name_asc", "Name A to Z"], ["name_desc", "Name Z to A"]])}
         {[["minPrice", "Min ₹"], ["maxPrice", "Max ₹"]].map(([name, label]) => (
-          <div key={`${name}-${get(name)}`} className="sm:w-24">
+          <div key={`${name}-${get(name)}`} className="w-24">
           <input
             type="number" min="0" aria-label={name === "minPrice" ? "Lowest price" : "Highest price"} placeholder={label} defaultValue={get(name)}
             onBlur={(e) => e.target.value !== get(name) && setFilter({ [name]: e.target.value })}
@@ -218,11 +218,11 @@ export const Products = () => {
                     <td className="px-3 sm:px-4 py-2.5 min-w-44">
                       <Link to={`/admin/products/${p.id}`} state={state} className="flex items-center gap-3 group">
                         <span className="w-11 h-11 shrink-0 rounded-lg overflow-hidden bg-stone-100 dark:bg-stone-800 flex items-center justify-center">
-                          {p.image ? <img src={photo(p.image, 240)} alt="" loading="lazy" className="w-full h-full object-cover" /> : <ImageOff className="w-4 h-4 text-stone-500" />}
+                          {p.image ? <img src={photo(p.image, 240)} alt="" loading="lazy" className="w-full h-full object-cover" /> : <ImageOff className="w-4 h-4 text-stone-500 dark:text-stone-400" />}
                         </span>
                         <span className="min-w-0">
                           <span className="block font-semibold text-stone-900 dark:text-stone-100 group-hover:underline line-clamp-2 break-words">{p.title}</span>
-                          <span className="block text-xs text-stone-600 dark:text-stone-400">
+                          <span className="block text-xs text-stone-600 dark:text-stone-400 capitalize">
                             {p.category?.name}{p.variants.length > 1 ? ` · ${p.variants.length} options` : ""}
                             {!p.isEnabled && !p.deletedAt && <span className="sm:hidden"> · Hidden</span>}
                           </span>

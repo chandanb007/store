@@ -1,4 +1,5 @@
 const prisma = require("../config/prisma.js");
+const { buildMediaUrl } = require("../helpers/urlHelper.js");
 const AppError = require("../utils/appError.js");
 
 const { pageNumber, pageSizeNumber } = require("../helpers/queryNumbers.js");
@@ -58,7 +59,7 @@ const getProductReviews = async (productIdParam, query = {}) => {
     getSummary(where),
     prisma.review.findMany({
       where,
-      include: { user: { select: { firstName: true, lastName: true } } },
+      include: { user: { select: { firstName: true, lastName: true, photo: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
       take,
@@ -67,7 +68,7 @@ const getProductReviews = async (productIdParam, query = {}) => {
   return {
     summary,
     reviews: reviews.map(({ id, rating, comment, createdAt, user }) => ({
-      id, rating, comment, createdAt, author: publicName(user),
+      id, rating, comment, createdAt, author: publicName(user), photo: buildMediaUrl(user.photo),
     })),
     pagination: { page, pageSize, hasNextPage: skip + reviews.length < summary.reviewCount },
   };
@@ -81,12 +82,12 @@ const getRecent = async () => {
       comment: { not: null },
       product: { isEnabled: true, deletedAt: null, category: { isEnabled: true, deletedAt: null } },
     },
-    include: { user: { select: { firstName: true, lastName: true } }, product: { select: { id: true, title: true } } },
+    include: { user: { select: { firstName: true, lastName: true, photo: true } }, product: { select: { id: true, title: true } } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 3,
   });
   return reviews.map(({ id, rating, comment, createdAt, user, product }) => ({
-    id, rating, comment, createdAt, product, author: publicName(user),
+    id, rating, comment, createdAt, product, author: publicName(user), photo: buildMediaUrl(user.photo),
   }));
 };
 
@@ -158,7 +159,7 @@ const getReviews = async (query = {}) => {
       where,
       include: {
         product: { select: { id: true, title: true } },
-        user: { select: { id: true, firstName: true, lastName: true, email: true } },
+        user: { select: { id: true, firstName: true, lastName: true, email: true, photo: true } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
@@ -172,7 +173,7 @@ const getReviews = async (query = {}) => {
     reviews: reviews.map(({ user, product, ...review }) => ({
       ...ownReview(review),
       product,
-      customer: { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(" "), email: user.email },
+      customer: { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(" "), email: user.email, photo: buildMediaUrl(user.photo) },
     })),
     pagination: { page, pageSize, totalRecords: total, totalPages: Math.max(Math.ceil(total / pageSize), 1) },
   };

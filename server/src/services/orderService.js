@@ -8,7 +8,13 @@ const { pageNumber, pageSizeNumber, filterNumber } = require("../helpers/queryNu
 
 
 const AppError = require("../utils/appError.js");
+const { can } = require("../helpers/permissions");
+const returnService = require("./returnService.js");
+const { taxOfProducts } = require("./businessService.js");
+const { issueInvoice } = require("../helpers/invoiceNumbers.js");
 const notify = require("./notifications/notificationService.js");
+const online = require("./payments/onlinePayment.js");
+const refunds = require("./payments/refunds.js");
 
 // Orders are created by checkoutService.placeOrder.
 // A user's own orders, newest first, with a picture and options per item.
@@ -26,11 +32,12 @@ const getUserOrders = async (userId) => {
           },
         },
       },
-      payment: { select: { paymentMethod: true, paymentStatus: true } },
+      payment: { select: { paymentMethod: true, paymentStatus: true, refundedAmount: true } },
+      ...returnService.ORDER_INCLUDE,
     },
     orderBy: { createdAt: "desc" },
   });
-  return orders.map((order) => ({
+  return (await returnService.addToOrders(orders)).map((order) => ({
     ...order,
     items: order.items.map(({ variant, ...item }) => ({
       ...item,
@@ -47,6 +54,7 @@ const ORDER_USER_SELECT = {
   email: true,
   mobile: true,
   role: true,
+  photo: true,
 };
 // Everything the order editor shows.
 const ORDER_DETAIL_INCLUDE = {
@@ -71,14 +79,14 @@ const ORDER_DETAIL_INCLUDE = {
     orderBy: { id: "asc" },
   },
   user: { select: ORDER_USER_SELECT },
-  payment: true,
+  payment: { include: { refunds: { where: { status: { not: "CLOSED" } }, orderBy: { id: "asc" }, select: { id: true, amount: true, status: true, error: true, createdAt: true } } } },
   orderStatusHistory: { orderBy: { createdAt: "asc" } },
 };
 
 // Pass the user for customer requests: customers only get their own orders.
 const getOrderById = async (orderId, user) => {
   const where = { id: Number(orderId) };
-  if (user && user.role !== "ADMIN") {
+  if (user && !can(user, "orders")) {
     where.userId = Number(user.userId);
   }
   const order = await prisma.order.findFirst({
@@ -90,6 +98,7 @@ const getOrderById = async (orderId, user) => {
   }
   return {
     ...order,
+    user: order.user && { ...order.user, photo: buildMediaUrl(order.user.photo) },
     items: order.items.map((item) => ({
       ...item,
       variant: item.variant
@@ -113,7 +122,7 @@ const getOrderByOrderNumber = async (orderNumber,user) => {
   const where = {
     orderNumber : orderNumber,
   }
-  if (user.role !== "ADMIN") {
+  if (!can(user, "orders")) {
     where.userId = user.userId;
   }
   const order = await prisma.order.findUnique({
@@ -220,7 +229,9 @@ const getAllOrders = async (query) => {
   }
   if (query.paymentStatus || query.paymentMethod) {
     where.payment = {};
-    if (query.paymentStatus) {
+    if (query.paymentStatus === "REFUND_FAILED") {
+      where.payment.refunds = { some: { status: "FAILED" } };
+    } else if (query.paymentStatus) {
       if (!PAYMENT_STATUSES.includes(query.paymentStatus)) {
         throw new AppError("Unknown payment status.", 400);
       }
@@ -421,8 +432,10 @@ const applyItemChanges = async (tx, order, items, notes) => {
       delta: qty,
       note: "Admin added item",
     });
+    const tax = order.sellerGstin ? (await taxOfProducts(tx, [variant.productId])).get(variant.productId) : null;
     await tx.orderItem.create({
       data: {
+        ...tax,
         orderId: order.id,
         productId: variant.productId,
         variantId,
@@ -457,6 +470,7 @@ const applyItemChanges = async (tx, order, items, notes) => {
 // One admin save: status, payment status, items, discount and shipping,
 // plus a timeline entry describing what changed.
 const updateOrder = async (orderId, payload = {}) => {
+  if (payload.status === "CANCELLED") await online.refreshOrder(orderId);
   return prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id: Number(orderId) },
@@ -484,6 +498,16 @@ const updateOrder = async (orderId, payload = {}) => {
       throw new AppError("Unknown order status.", 400);
     }
     const cancelling = nextStatus === "CANCELLED";
+    if (order.payment?.paymentMethod === "RAZORPAY") {
+      // Only Razorpay decides whether the money is there or went back.
+      if (payload.paymentStatus !== undefined && payload.paymentStatus !== order.payment.paymentStatus) {
+        throw new AppError("The status of an online payment is set by Razorpay and can't be changed by hand.", 400);
+      }
+      const changes = nextStatus !== order.status || ["items", "discount", "shippingCharge"].some((key) => payload[key] !== undefined);
+      if (online.isUnpaid(order) && changes && !cancelling) {
+        throw new AppError("The customer hasn't paid for this order yet. Until then you can only cancel it. It's cancelled by itself if it isn't paid in time.", 400);
+      }
+    }
     if (cancelling && STATUS_STEP[order.status] >= STATUS_STEP.SHIPPED) {
       throw new AppError("The order has already been shipped and can't be cancelled.", 400);
     }
@@ -555,12 +579,17 @@ const updateOrder = async (orderId, payload = {}) => {
     }
 
     // Status
+    let refundId = null;
     if (nextStatus !== order.status) {
       if (cancelling) {
+        refundId = await online.onCancel(tx, order.id);
+        if (refundId) notes.push("refund through Razorpay started");
         // Put back the stock of everything in the order.
         await incrementInventory(tx, order.id, order.items);
       }
       await tx.order.update({ where: { id: order.id }, data: { status: nextStatus } });
+      // A GST invoice has to be dated no later than the day the goods leave.
+      if (order.sellerGstin && !cancelling && STATUS_STEP[nextStatus] >= STATUS_STEP.SHIPPED) await issueInvoice(tx, order);
     }
 
     // Payment status. Cash on delivery counts as paid once delivered.
@@ -579,7 +608,7 @@ const updateOrder = async (orderId, payload = {}) => {
       }
       await tx.payment.update({
         where: { id: order.payment.id },
-        data: { paymentStatus: nextPayment },
+        data: { paymentStatus: nextPayment, refundedAmount: nextPayment === "REFUNDED" ? order.payment.amount : 0 },
       });
       notes.push(`payment ${order.payment.paymentStatus} -> ${nextPayment}`);
     }
@@ -593,8 +622,9 @@ const updateOrder = async (orderId, payload = {}) => {
       status: nextStatus,
       remarks: [remark, notes.join("; ")].filter(Boolean).join(" | ") || null,
     });
-    return { id: order.id, statusChanged: nextStatus !== order.status, status: nextStatus };
-  }).then(({ id, statusChanged, status }) => {
+    return { id: order.id, statusChanged: nextStatus !== order.status, status: nextStatus, refundId };
+  }).then(async ({ id, statusChanged, status, refundId }) => {
+    if (refundId) await refunds.send(refundId);
     if (statusChanged) notify.statusChanged(id, status);
     return getOrderById(id);
   });
@@ -604,10 +634,13 @@ const updateOrder = async (orderId, payload = {}) => {
 const updateStatus = (orderId, status, remark) =>
   updateOrder(orderId, { status, remark });
 const cancelOrder = async (id, userId, remark) => {
+  const own = await prisma.order.count({ where: { id: Number(id), userId: Number(userId) } });
+  if (own) await online.refreshOrder(id);
+  let refundId = null;
   const cancelled = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findFirst({
       where: { id: Number(id), userId: Number(userId) },
-      include: { items: true },
+      include: { items: true, payment: true },
     });
     if (!order) {
       throw new AppError("Order not found.", 404);
@@ -615,17 +648,20 @@ const cancelOrder = async (id, userId, remark) => {
     if (order.status === "CANCELLED") {
       throw new AppError("The order is already cancelled.", 400);
     }
-    if (order.status !== "PENDING") {
+    // An online order is PAID as soon as it is paid, before the store does anything.
+    const early = order.status === "PENDING" || (order.status === "PAID" && order.payment?.paymentMethod === "RAZORPAY");
+    if (!early) {
       throw new AppError("The order can not be cancelled at this stage.", 400);
     }
     // Only one request can cancel it, so stock is put back once.
     const claimed = await tx.order.updateMany({
-      where: { id: order.id, status: "PENDING" },
+      where: { id: order.id, status: order.status },
       data: { status: "CANCELLED" },
     });
     if (claimed.count === 0) {
-      throw new AppError("The order is already cancelled.", 400);
+      throw new AppError("This order was just changed. Reload the page and try again.", 409);
     }
+    refundId = await online.onCancel(tx, order.id);
     await incrementInventory(tx, order.id, order.items);
     await createOrderStatusHistory(tx, {
       orderId: order.id,
@@ -634,6 +670,7 @@ const cancelOrder = async (id, userId, remark) => {
     });
     return tx.order.findUnique({ where: { id: order.id } });
   });
+  if (refundId) await refunds.send(refundId);
   notify.statusChanged(cancelled.id, "CANCELLED", { cancelledByCustomer: true });
   return cancelled;
 };

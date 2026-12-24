@@ -2,32 +2,32 @@ const express = require("express");
 const router = express.Router();
 router.param("id", require("../middleware/numericId"));
 const validate = require("../middleware/validate");
-const { auth, allowRoles } = require("../middleware/auth");
+const { auth, allowArea } = require("../middleware/auth");
 const adminOrderController = require("../controllers/adminOrderController");
 
 router.get(
   "/",
   auth,
-  allowRoles("ADMIN"),
+  allowArea("orders"),
   adminOrderController.getAllOrders,
 );
 router.get(
   "/:id",
   auth,
-  allowRoles("ADMIN"),
+  allowArea("orders"),
   adminOrderController.getOrderById,
 );
 
 router.patch(
   "/:id",
   auth,
-  allowRoles("ADMIN"),
+  allowArea("orders"),
   adminOrderController.updateOrder,
 );
 router.patch(
   "/:id/status",
   auth,
-  allowRoles("ADMIN"),
+  allowArea("orders"),
   adminOrderController.updateStatus,
 );
 

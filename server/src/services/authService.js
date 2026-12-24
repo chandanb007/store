@@ -5,6 +5,9 @@ const jwt = require("jsonwebtoken");
 const AppError = require("../utils/appError");
 const { passwordStamp } = require("../helpers/passwordStamp");
 const notify = require("./notifications/notificationService.js");
+const { areasOf } = require("../helpers/permissions.js");
+const { buildMediaUrl } = require("../helpers/urlHelper.js");
+const pictures = require("./pictureService.js");
 
 // bcrypt work factor: each step doubles the time needed to guess a password.
 const HASH_ROUNDS = 12;
@@ -20,7 +23,14 @@ const signToken = (user) =>
     { algorithm: "HS256", expiresIn: "7d" },
   );
 
-const PUBLIC_USER = { id: true, firstName: true, lastName: true, email: true, mobile: true, role: true };
+const PUBLIC_USER = { id: true, firstName: true, lastName: true, email: true, mobile: true, role: true, permissions: true, photo: true };
+// What the browser gets: the areas as a list, never the password hash.
+const forBrowser = (user) =>
+  user && { ...Object.fromEntries(Object.keys(PUBLIC_USER).filter((key) => key !== "permissions").map((key) => [key, user[key]])), photo: buildMediaUrl(user.photo), areas: areasOf(user) };
+
+// In place of a password hash until an invited person chooses a password.
+// No password matches it.
+const NOT_SET = "!";
 
 // The body has already been checked by validators/authValidator.js.
 const register = async (data) => {
@@ -37,13 +47,14 @@ const register = async (data) => {
     select: PUBLIC_USER,
   });
   notify.welcome(user.id);
-  return user;
+  return forBrowser(user);
 };
 
 const login = async ({ email, password }) => {
   const user = await prisma.user.findUnique({ where: { email } });
 
-  const isMatch = await bcrypt.compare(password, user?.password ?? DUMMY_HASH);
+  const hash = user && !user.password.startsWith(NOT_SET) ? user.password : DUMMY_HASH;
+  const isMatch = await bcrypt.compare(password, hash);
   if (!user || !isMatch) {
     throw new AppError("Invalid email or password", 401);
   }
@@ -64,15 +75,15 @@ const login = async ({ email, password }) => {
   return {
     token,
     // Everything the profile form shows: a missing field would be saved as empty.
-    user: Object.fromEntries(Object.keys(PUBLIC_USER).map((key) => [key, user[key]])),
+    user: forBrowser(user),
   };
 };
 
 const me = async (data) => {
-  return prisma.user.findUnique({
+  return forBrowser(await prisma.user.findUnique({
     where: { id: Number(data.userId) },
     select: PUBLIC_USER,
-  });
+  }));
 };
 
 const updateMe = async (userId, changes) => {
@@ -80,11 +91,20 @@ const updateMe = async (userId, changes) => {
   if (changes.firstName !== undefined) data.firstName = changes.firstName;
   if (changes.lastName !== undefined) data.lastName = changes.lastName || null;
   if (changes.mobile !== undefined) data.mobile = changes.mobile || null;
-  return prisma.user.update({
+  return forBrowser(await prisma.user.update({
     where: { id: Number(userId) },
     data,
     select: PUBLIC_USER,
-  });
+  }));
+};
+
+const setPhoto = async (userId, file) => {
+  await pictures.setPersonPhoto(userId, file);
+  return me({ userId });
+};
+const removePhoto = async (userId) => {
+  await pictures.removePersonPhoto(userId);
+  return me({ userId });
 };
 
 // Needs the current password. Signs out every other device; this one gets a new token.
@@ -113,10 +133,10 @@ const resetKey = () =>
 
 // The link carries a fingerprint of the current password, so it stops working
 // as soon as the password changes: each link works once.
-const resetToken = (user) =>
+const passwordSetupToken = (user, expiresIn) =>
   jwt.sign({ sub: String(user.id), pv: passwordStamp(user.password) }, resetKey(), {
     algorithm: "HS256",
-    expiresIn: `${RESET_MINUTES}m`,
+    expiresIn,
   });
 
 // Always answers the same way, quickly, whether or not the email is
@@ -126,7 +146,7 @@ const requestPasswordReset = ({ email }) => {
     try {
       const user = await prisma.user.findUnique({ where: { email }, select: { id: true, password: true, isEnabled: true } });
       if (!user || !user.isEnabled) return;
-      notify.passwordReset(user.id, resetToken(user), RESET_MINUTES);
+      notify.passwordReset(user.id, passwordSetupToken(user, `${RESET_MINUTES}m`), RESET_MINUTES);
     } catch (error) {
       console.error(`[auth] password reset for ${email} failed: ${error.message}`);
     }
@@ -159,6 +179,8 @@ const resetPassword = async ({ token, password }) => {
 };
 
 module.exports = {
+  NOT_SET,
+  passwordSetupToken,
   requestPasswordReset,
   resetPassword,
   changePassword,
@@ -166,4 +188,6 @@ module.exports = {
   login,
   me,
   updateMe,
+  setPhoto,
+  removePhoto,
 };

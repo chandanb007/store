@@ -32,6 +32,12 @@ const SMS_EVENTS = [
     message: "As you asked, your order {{orderNumber}} has been cancelled. - {{storeName}}" },
   { key: "CANCELLED_BY_STORE", name: "Cancelled by the store", when: "An admin cancels an order", placeholders: ORDER,
     message: "We're sorry, your order {{orderNumber}} had to be cancelled. Please contact us for help. - {{storeName}}" },
+  { key: "RETURN_APPROVED", name: "Return approved", when: "You approve a return", placeholders: [...ORDER, "returnNumber"],
+    message: "Your return {{returnNumber}} is approved. Please send the items back; the address is in your account. - {{storeName}}" },
+  { key: "RETURN_REJECTED", name: "Return not accepted", when: "You reject a return", placeholders: [...ORDER, "returnNumber"],
+    message: "We can't accept your return {{returnNumber}}. The reason is in your account. - {{storeName}}" },
+  { key: "RETURN_REFUNDED", name: "Refund sent", when: "You record a refund for a return", placeholders: [...ORDER, "returnNumber", "refundAmount"],
+    message: "We've refunded {{refundAmount}} for your return {{returnNumber}}. - {{storeName}}" },
 ];
 const eventFor = (key) => {
   const event = SMS_EVENTS.find((e) => e.key === key);
